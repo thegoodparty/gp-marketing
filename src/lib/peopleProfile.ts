@@ -24,6 +24,7 @@ import { normalizeStateCode } from '~/constants/usStateCodes';
 import {
 	buildElectionPositionHrefFromRaceSlug,
 	getStateName,
+	resolveProfileImageUrl,
 } from '~/lib/electionsHelpers';
 import { startOfElectionDay } from '~/lib/electionDay';
 import { classifyParty, classifyPartyFrom, isMajorParty, orderPartyNames, type PartyClass } from '~/lib/party';
@@ -875,6 +876,26 @@ export function cardAvatarUrl(
 	if (!removedPersonIds) return null;
 	if (personId && removedPersonIds.has(personId.toLowerCase())) return null;
 	return avatarUrl;
+}
+
+/**
+ * The hero and link-preview photo of a `/candidate` page. The candidacy feed
+ * carries its own copy of the person's photo, and that route used to render it
+ * with no removal check at all, so a takedown held on `/people` and every card
+ * while the legacy page still published the face. Same rule as `cardAvatarUrl`:
+ * an unreadable removals feed drops the photo rather than risking a republish.
+ */
+export function candidateAvatarUrl(
+	personId: string | null | undefined,
+	ballotReadyImage: string | null | undefined,
+	claimedAvatar: string | null | undefined,
+	removedPersonIds: ReadonlySet<string> | null,
+): string | null {
+	return cardAvatarUrl(
+		personId ?? null,
+		resolveProfileImageUrl(ballotReadyImage, claimedAvatar) ?? null,
+		removedPersonIds,
+	);
 }
 
 /**

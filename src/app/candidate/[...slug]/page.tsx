@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import { notFound, permanentRedirect } from 'next/navigation';
-import { getCandidateBySlug, findCampaignByRace, resolveRaceElectionHrefs } from '~/lib/electionsApi';
-import { loadPersonProfile } from '~/lib/peopleProfile';
+import { getCandidateBySlug, findCampaignByRace, getRemovedPersonIds, resolveRaceElectionHrefs } from '~/lib/electionsApi';
+import { candidateAvatarUrl, loadPersonProfile } from '~/lib/peopleProfile';
 import { candidatePeopleRedirectEnabled } from '~/lib/env';
 import {
 	formatElectionDateFromApi,
@@ -13,7 +13,6 @@ import {
 	resolveClaimedCustomIssueText,
 	resolveClaimedTextField,
 	resolveProfileAboutText,
-	resolveProfileImageUrl,
 	resolveWebsiteIssueText,
 } from '~/lib/electionsHelpers';
 import type { SectionOverrides } from '~/PageSections';
@@ -33,6 +32,7 @@ function buildSectionOverrides(
 	candidate: CandidacyItem,
 	claimed: FindByRaceIdResponse | null,
 	electionHrefs: { positionHref?: string },
+	removedPersonIds: ReadonlySet<string> | null,
 ): SectionOverrides {
 	const candidateName = [candidate.firstName, candidate.lastName].filter(Boolean).join(' ') || 'Candidate';
 	const office = candidate.positionName ?? 'Office';
@@ -94,7 +94,8 @@ function buildSectionOverrides(
 		component_profileHero: {
 			candidateName,
 			office,
-			profileImageUrl: resolveProfileImageUrl(candidate.image, claimed?.avatar),
+			profileImageUrl:
+				candidateAvatarUrl(candidate.personId, candidate.image, claimed?.avatar, removedPersonIds) ?? undefined,
 			isEmpowered: isClaimed,
 		},
 		component_profileContentBlock: {
@@ -174,6 +175,10 @@ export default async function Page({
 	}
 	const slug = slugParts.join('/');
 
+	// Takedown gate for the hero and the preview image below; independent of the
+	// candidate read, so it starts first and is awaited where the overrides are built.
+	const removedPersonIdsPromise = getRemovedPersonIds();
+
 	const candidate = await getCandidateBySlug({ slug });
 	if (!candidate) {
 		notFound();
@@ -203,6 +208,7 @@ export default async function Page({
 		candidate,
 		claimed,
 		await resolveRaceElectionHrefs(candidate.Race?.slug, candidate.Race?.positionLevel),
+		await removedPersonIdsPromise,
 	);
 
 	const candidateName = [candidate.firstName, candidate.lastName].filter(Boolean).join(' ') || 'Candidate';
@@ -241,10 +247,12 @@ export async function generateMetadata({
 		return { title: `Candidate Not Found | ${SITE_NAME}` };
 	}
 
+	const removedPersonIdsPromise = getRemovedPersonIds();
 	const claimed = await loadClaimedCampaignForCandidate(candidate);
 	const candidateName = [candidate.firstName, candidate.lastName].filter(Boolean).join(' ') || 'Candidate';
 	const positionName = candidate.positionName ?? 'Office';
-	const profileImageUrl = resolveProfileImageUrl(candidate.image, claimed?.avatar);
+	const profileImageUrl =
+		candidateAvatarUrl(candidate.personId, candidate.image, claimed?.avatar, await removedPersonIdsPromise) ?? undefined;
 
 	return {
 		title: `${candidateName} for ${positionName} | ${SITE_NAME}`,

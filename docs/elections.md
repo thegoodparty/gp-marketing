@@ -535,7 +535,7 @@ are good agent targets: read the test, change the function, add a case, run
 
 ### Privacy takedowns ("remove this person's page")
 
-Support applies a takedown in the admin console, which records it in gp-api. Two
+Support applies a takedown in the admin console, which records it in gp-api. Three
 things then happen on this site, and they are separate:
 
 1. **The person's own `/people` page.** `loadPersonProfile` reads the removal
@@ -548,9 +548,16 @@ things then happen on this site, and they are separate:
    `getRemovedPersonIds` reads gp-api's `/v1/public-person-profiles/unlisted`
    feed and `buildOtherCandidateCards` / `buildNearbyOfficialCards` drop the
    photo for anyone in it.
+3. **The legacy `/candidate` page.** That route renders its own page whenever the
+   redirect is off or the candidacy row has no person, and the candidacy row
+   carries its own copy of the photo. `candidateAvatarUrl` applies the same rule
+   to the hero and the link-preview image, so a takedown no longer leaves the face
+   up at the old URL. Before that this route read the candidacy photo directly,
+   which is how a removed person's photo stayed live on `/candidate` after every
+   other surface had dropped it.
 
-If that feed cannot be read, every card photo is dropped rather than risking
-republishing one. A takedown propagates immediately because gp-api tells
+If that feed cannot be read, every card and `/candidate` photo is dropped rather than
+risking republishing one. A takedown propagates immediately because gp-api tells
 `/api/revalidate-person` that the person's `unlisted` status changed, and the
 route busts the feed's cache tag as well as the person's own. What refreshes
 every other read on these pages is in `docs/page-refresh.md`.

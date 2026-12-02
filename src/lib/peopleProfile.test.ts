@@ -13,6 +13,7 @@ import {
 	personPartyNames,
 	resolveProfileState,
 	type PersonPersona,
+	withoutRetentionQuestion,
 } from './peopleProfile';
 import { buildPersonSlug, buildPersonSlugFromBase } from './personSlug';
 import { buildElectionPositionHrefFromRaceSlug } from './electionsHelpers';
@@ -2296,5 +2297,116 @@ describe('deriveElectionsIndexTier', () => {
 		expect(
 			deriveElectionsIndexTier('/elections/ok/choctaw/nicoma-park-schools/position/local-school-board', 'LOCAL', COUNTY_SLUGS),
 		).toEqual({ tier: 'state', countySlug: null });
+	});
+});
+
+// The Shawn Saindon report (Dec 2026): election-api loads a Nov 3 winner's new
+// term before it flags it current, so a first-time winner read as "Former".
+describe('a term just won reads as elected, not former', () => {
+	afterEach(() => setSystemTime());
+
+	const winner = (office: Partial<PersonOfficeHolder>) =>
+		makePerson({
+			fullName: 'Shawn Saindon',
+			Candidacies: [{ id: 'c1', positionName: 'Maine House of Representatives - District 44', Race: { electionDate: '2026-11-03' } }],
+			OfficeHolders: [makeOffice({ officeTitle: 'Maine House of Representatives - District 44', ...office })],
+		});
+
+	test('a new term not yet flagged current makes an officeholder tagged Elected', () => {
+		setSystemTime(new Date('2026-12-02T17:00:00Z'));
+		const view = composeView(PID, winner({ isCurrent: false, startAt: '2026-12-09', endAt: '2028-12-06' }), null);
+		expect(view.persona).toBe('officeholder');
+		expect(view.electLabel).toBe('Elected');
+		expect(view.roleTitle).toBe('Maine House of Representatives - District 44');
+		expect(view.recentExperience[0]?.status).toBe('Elected');
+	});
+
+	test('once the start date arrives and the flag still lags, it reads Incumbent', () => {
+		setSystemTime(new Date('2026-12-02T17:00:00Z'));
+		const view = composeView(PID, winner({ isCurrent: false, startAt: '2026-12-02', endAt: '2028-12-06' }), null);
+		expect(view.persona).toBe('officeholder');
+		expect(view.electLabel).toBeNull();
+		expect(view.roleTitle).toBe('Maine House of Representatives - District 44');
+		expect(view.recentExperience[0]?.status).toBe('Incumbent');
+	});
+
+	test('six months past the start with no flag, it goes back to former', () => {
+		setSystemTime(new Date('2027-06-03T17:00:00Z'));
+		const view = composeView(PID, winner({ isCurrent: false, startAt: '2026-12-02', endAt: '2028-12-06' }), null);
+		expect(view.persona).toBe('past');
+	});
+
+	test('a term starting next year counts too', () => {
+		setSystemTime(new Date('2026-12-02T17:00:00Z'));
+		const view = composeView(PID, winner({ isCurrent: false, startAt: '2027-01-06', endAt: '2031-01-01' }), null);
+		expect(view.persona).toBe('officeholder');
+		expect(view.electLabel).toBe('Elected');
+	});
+
+	test('someone who left early, whose old term has not run out, stays former', () => {
+		setSystemTime(new Date('2026-12-02T17:00:00Z'));
+		const view = composeView(PID, winner({ isCurrent: false, startAt: '2024-12-04', endAt: '2027-12-01' }), null);
+		expect(view.persona).toBe('past');
+		expect(view.electLabel).toBeNull();
+		expect(view.roleTitle).toBe('Former Maine House of Representatives - District 44');
+	});
+
+	test('a term that has ended stays former', () => {
+		setSystemTime(new Date('2026-12-02T17:00:00Z'));
+		const view = composeView(PID, winner({ isCurrent: false, startAt: '2026-07-01', endAt: '2026-11-30' }), null);
+		expect(view.persona).toBe('past');
+	});
+
+	test('once the term is flagged current it is a plain incumbent', () => {
+		setSystemTime(new Date('2026-12-02T17:00:00Z'));
+		const view = composeView(PID, winner({ isCurrent: true, startAt: '2026-12-02', endAt: '2028-12-06' }), null);
+		expect(view.persona).toBe('officeholder');
+		expect(view.electLabel).toBeNull();
+		expect(view.recentExperience[0]?.status).toBe('Incumbent');
+	});
+
+	test('a sitting judge who won a retention vote is tagged Retained', () => {
+		setSystemTime(new Date('2026-12-02T17:00:00Z'));
+		const title = 'California Supreme Court Associate Justice (Retain Evans?)';
+		const view = composeView(PID, winner({ officeTitle: title, isCurrent: false, startAt: '2027-01-04', endAt: '2038-12-31' }), null);
+		expect(view.persona).toBe('officeholder');
+		expect(view.electLabel).toBe('Retained');
+		expect(view.recentExperience[0]?.status).toBe('Retained');
+	});
+});
+
+describe('judicial retention questions are dropped from profile office names', () => {
+	afterEach(() => setSystemTime());
+
+	test('the trailing question goes, the office stays', () => {
+		expect(withoutRetentionQuestion('California Supreme Court Associate Justice (Retain Evans?)')).toBe(
+			'California Supreme Court Associate Justice',
+		);
+		expect(withoutRetentionQuestion('Court of Appeals Judge (retain Lee)')).toBe('Court of Appeals Judge');
+		expect(withoutRetentionQuestion('Maine House of Representatives - District 44')).toBe('Maine House of Representatives - District 44');
+		expect(withoutRetentionQuestion('Water Board (Division 2)')).toBe('Water Board (Division 2)');
+		expect(withoutRetentionQuestion(null)).toBeNull();
+	});
+
+	test('a retained justice reads cleanly everywhere and keeps the Retained tag', () => {
+		setSystemTime(new Date('2026-12-02T17:00:00Z'));
+		const title = 'California Supreme Court Associate Justice (Retain Evans?)';
+		const view = composeView(
+			PID,
+			makePerson({
+				fullName: 'Kelli Evans',
+				Candidacies: [{ id: 'c1', positionName: title, Race: { electionDate: '2026-11-03' } }],
+				OfficeHolders: [makeOffice({ officeTitle: title, positionName: title, isCurrent: false, startAt: '2027-01-04', endAt: '2038-12-31' })],
+			}),
+			null,
+		);
+		expect(view.electLabel).toBe('Retained');
+		expect(view.roleTitle).toBe('California Supreme Court Associate Justice');
+		expect(view.officeName).toBe('California Supreme Court Associate Justice');
+		expect(view.positionName).toBe('California Supreme Court Associate Justice');
+		expect(view.recentExperience.map(r => r.title)).toEqual([
+			'California Supreme Court Associate Justice',
+			'Candidate for California Supreme Court Associate Justice',
+		]);
 	});
 });

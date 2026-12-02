@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 
-import type { PersonProfileView, PersonPersona, RelatedPersonCard } from '~/lib/peopleProfile';
+import type { ElectLabel, PersonProfileView, PersonPersona, RelatedPersonCard } from '~/lib/peopleProfile';
 import { formatElectionDateFromApi, getStateName } from '~/lib/electionsHelpers';
 import type { PersonAccomplishment, PersonProfileIssueStatus } from '~/types/people';
 import { mapAttribution, mapStyleUrl } from '~/lib/env';
@@ -124,12 +124,12 @@ function rankRelatedPeople(cards: RelatedPersonCard[]): RelatedPersonCard[] {
 }
 
 /** Small persona tag pill(s) rendered above the hero name (Figma). */
-function personaTags(persona: PersonPersona): string[] {
+function personaTags(persona: PersonPersona, electLabel: ElectLabel | null): string[] {
 	switch (persona) {
 		case 'candidate':
 			return ['Candidate'];
 		case 'officeholder':
-			return ['Incumbent'];
+			return [electLabel ?? 'Incumbent'];
 		case 'both':
 			// Figma C leads with the seat held, matching the hero's office lines.
 			return ['Incumbent', 'Candidate'];
@@ -846,7 +846,7 @@ export function buildPersonSectionOverrides(view: PersonProfileView): SectionOve
 			secondaryOfficeHref: (view.secondaryRoleTitle ? view.positionHref : undefined) ?? undefined,
 			profileImageUrl: view.avatarUrl ?? undefined,
 			isEmpowered: view.empowered,
-			tags: personaTags(view.persona),
+			tags: personaTags(view.persona, view.electLabel ?? null),
 			// The callout states the person's pledge status (see `pledgeAttribution`)
 			// about the subject the page is about (see `pledgeSubject`). The GoodParty
 			// mark on the portrait stays on CLAIMED, which is what it has always meant

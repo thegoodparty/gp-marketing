@@ -71,6 +71,8 @@ const DEV_PEOPLE: Record<
 		pastRun?: { positionName: string; electionDate: string };
 		/** Replaces the synthetic Other Candidates cards with ones built from feed-shaped rows. */
 		otherCandidates?: RelatedPersonCard[];
+		/** Swaps the held term for one the person has won but election-api does not flag current yet. */
+		electTerm?: { startAt: string; endAt: string; officeTitle?: string };
 	}
 > = {
 	'allen-slagle-74eee01a': { state: 'A', first: 'Allen', last: 'Slagle', pledgedAt: '2026-01-01' },
@@ -132,6 +134,26 @@ const DEV_PEOPLE: Record<
 		partyNames: ['Independent'],
 		pastRun: { positionName: 'Springfield Mayor', electionDate: '2025-11-04' },
 		otherCandidates: cuomoShapeOtherCandidates(),
+	},
+	// The Shawn Saindon shape (Dec 2026): a first-time winner whose only term is
+	// the one just won, loaded by election-api before it is flagged current. The
+	// hero is tagged "Elected", not "Former".
+	'sam-elect-fa5104e5': {
+		state: 'H',
+		first: 'Sam',
+		last: 'Elect',
+		partyNames: ['Independent'],
+		pastRun: { positionName: DEV_POSITION_NAME, electionDate: '2026-11-03' },
+		electTerm: { startAt: '2027-01-06', endAt: '2029-01-03' },
+	},
+	// The same with a retention vote: a sitting judge's new term reads "Retained".
+	'kelli-retain-fa5104e6': {
+		state: 'H',
+		first: 'Kelli',
+		last: 'Retain',
+		partyNames: ['Nonpartisan'],
+		pastRun: { positionName: DEV_POSITION_NAME, electionDate: '2026-11-03' },
+		electTerm: { startAt: '2027-01-04', endAt: '2038-12-31', officeTitle: 'Supreme Court Associate Justice (Retain Retain?)' },
 	},
 };
 
@@ -442,6 +464,7 @@ export function getDevPersonProfileView(slug: string): PersonProfileView | null 
 			positionSlug: DEV_RACE_SLUG,
 			positionLevel: 'CITY',
 			...(entry.partyNames ? { partyNames: entry.partyNames } : {}),
+			...(entry.electTerm ? { ...entry.electTerm, isCurrent: false } : {}),
 			officeEmail: 'office@townofexample.gov',
 			officePhone: '(307) 555-0100',
 			mailingCity: 'Cheyenne',

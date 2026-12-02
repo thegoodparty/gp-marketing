@@ -178,6 +178,10 @@ export interface PersonProfileView {
 	/** True once an owner has claimed + published; false = programmatic SEO page. */
 	claimed: boolean;
 	persona: PersonPersona;
+	/** "Elected" (or "Retained" after a retention vote) while the held term is one just won and has not started yet; see `electLabel`. */
+	electLabel?: ElectLabel | null;
+	/** Holds the picked term now or has just won it (`isCurrent`, or `isElectTerm`); drives everything that shows the seat as held. */
+	holdsTerm?: boolean;
 	partyClass: PartyClass | null;
 	/** True for Republican/Democrat — strips the empowerment framing (states I/J). */
 	majorParty: boolean;
@@ -255,6 +259,13 @@ export interface PersonProfileView {
 	 * no year for every former official with a run on record (Emily, 2026-10-12).
 	 */
 	lastRanYear: string | null;
+	/**
+	 * Shows the past-election note: every former official, and a candidate whose
+	 * runs are all over and whose last one was in an earlier calendar year. This
+	 * year's races wait for results, which the feeds do not carry, so a winner is
+	 * not told they "last ran" before their term loads (Emily, 2026-12-02).
+	 */
+	showPastElectionNote: boolean;
 	positionId: string | null;
 	positionDescription: string | null;
 	/** Canonical /elections position page href for the person's own office ("Learn more"). */
@@ -393,12 +404,58 @@ function isFlaggedIncumbent(person: PersonItem | null): boolean {
 	return [...upcoming, ...undated].some((c) => c.isIncumbent === true);
 }
 
+/**
+ * How far back a term may have started and still read as held when
+ * election-api has not flagged it current yet.
+ */
+const ELECT_TERM_GRACE_MONTHS = 6;
+
+/**
+ * A term the person has won but election-api does not flag as current yet:
+ * BallotReady loads a winner's new term after the election and flips
+ * `isCurrent` only later, so a first-time winner's only row read as a past
+ * term and the page called them "Former" (Shawn Saindon, Maine House
+ * District 44, Dec 2026). The start-date bound keeps someone who left office
+ * early, whose term still has an end date ahead, out of this. Before the start
+ * date the page says "Elected", after it "Incumbent", until the flag catches up
+ * (Emily, 2026-12-02).
+ */
+export function isElectTerm(office: PersonOfficeHolder | null, now: Date = new Date()): boolean {
+	if (!office || office.isCurrent === true) return false;
+	const end = toLocalDay(office.endAt);
+	const start = toLocalDay(office.startAt);
+	if (!end || !start) return false;
+	const today = startOfElectionDay(now);
+	const earliestStart = new Date(today.getFullYear(), today.getMonth() - ELECT_TERM_GRACE_MONTHS, today.getDate());
+	return end > today && start >= earliestStart;
+}
+
+/** A term the page shows as held: flagged current, or just won and not yet flagged (`isElectTerm`). */
+export function holdsTerm(office: PersonOfficeHolder | null, now: Date = new Date()): boolean {
+	return office?.isCurrent === true || isElectTerm(office, now);
+}
+
+export type ElectLabel = 'Elected' | 'Retained';
+
+/**
+ * How a term just won is labelled. A sitting judge who survived a retention
+ * vote ("California Supreme Court Associate Justice (Retain Evans?)") was
+ * retained, not elected (Emily, 2026-12-02).
+ */
+export function electLabel(office: PersonOfficeHolder | null, now: Date = new Date()): ElectLabel | null {
+	if (!isElectTerm(office, now)) return null;
+	const start = toLocalDay(office?.startAt);
+	if (start && start <= startOfElectionDay(now)) return null;
+	const names = [office?.officeTitle, office?.positionName, office?.normalizedPositionName];
+	return names.some(n => n && /\bretain|\bretention\b/i.test(n)) ? 'Retained' : 'Elected';
+}
+
 export function resolvePersona(
 	person: PersonItem | null,
 	office: PersonOfficeHolder | null,
 ): PersonPersona {
 	const runningNow = isRunningNow(person);
-	const isCurrentlyInOffice = office?.isCurrent === true || isFlaggedIncumbent(person);
+	const isCurrentlyInOffice = holdsTerm(office) || isFlaggedIncumbent(person);
 	const heldOfficeBefore = (person?.OfficeHolders?.length ?? 0) > 0;
 
 	if (runningNow && isCurrentlyInOffice) return 'both';
@@ -494,6 +551,13 @@ function formatTerm(office: PersonOfficeHolder | null): string | null {
  * not guarantee an order, so anything that reads "the" candidacy off the array
  * must go through this or it risks naming a race the person already ran.
  */
+/** Every run is over, and the latest was in a calendar year before this one. */
+function ranOnlyInEarlierYears(person: PersonItem | null): boolean {
+	const { upcoming, undated, past } = candidaciesByRecency(person?.Candidacies ?? []);
+	const last = toLocalDay(past[0]?.Race?.electionDate);
+	return upcoming.length === 0 && undated.length === 0 && last !== null && last.getFullYear() < startOfElectionDay().getFullYear();
+}
+
 function candidaciesByRecency(candidacies: PersonCandidacySummary[]): {
 	upcoming: PersonCandidacySummary[];
 	past: PersonCandidacySummary[];
@@ -536,8 +600,20 @@ function primaryCandidacy(person: PersonItem | null): PersonCandidacySummary | n
 	return first(all.filter(c => c.slug)) ?? first(all);
 }
 
+/**
+ * BallotReady names a judicial retention seat after the vote on the ballot:
+ * "California Supreme Court Associate Justice (Retain Evans?)". On a profile
+ * the question reads as noise, so it is dropped from every office name the page
+ * shows (Emily, 2026-12-02). Retention is still read off the raw name; see
+ * `electLabel`.
+ */
+export function withoutRetentionQuestion(name: string | null | undefined): string | null {
+	if (!name) return name ?? null;
+	return name.replace(/\s*\(\s*retain\b[^)]*\)\s*$/i, '');
+}
+
 function candidateOfficeName(person: PersonItem | null): string | null {
-	return primaryCandidacy(person)?.positionName ?? null;
+	return withoutRetentionQuestion(primaryCandidacy(person)?.positionName ?? null);
 }
 
 /**
@@ -572,7 +648,7 @@ function resolveRoleTitle(
 	overrideTitle: string | null,
 ): string | null {
 	if (overrideTitle) return overrideTitle;
-	const officeTitle = office?.officeTitle ?? office?.positionName ?? null;
+	const officeTitle = withoutRetentionQuestion(office?.officeTitle ?? office?.positionName ?? null);
 	switch (persona) {
 		case 'candidate': {
 			const target = candidateOfficeName(person);
@@ -581,7 +657,7 @@ function resolveRoleTitle(
 		case 'both':
 			// An incumbent flagged only on the candidacy has no current term, so the
 			// held-seat title would be empty or a past term's; name the race instead.
-			if (office?.isCurrent !== true) {
+			if (!holdsTerm(office)) {
 				const target = candidateOfficeName(person);
 				return target ? `Candidate for ${target}` : 'Candidate';
 			}
@@ -727,13 +803,13 @@ function buildRecentExperience(
 	const offices = (person?.OfficeHolders ?? []).map((o) => ({
 		sortKey: o.startAt ?? '',
 		item: {
-			title: o.officeTitle ?? o.positionName ?? 'Public office',
+			title: withoutRetentionQuestion(o.officeTitle ?? o.positionName) ?? 'Public office',
 			// Public records carry no employer; subAreaValue is a district label ("Ward 3"),
 			// not an organization, and the state alone under a title reads as noise.
 			organization: null,
 			term: formatTerm(o),
 			// Current terms read as "Incumbent"; past terms let the year range speak.
-			status: o.isCurrent === true ? 'Incumbent' : null,
+			status: holdsTerm(o) ? (electLabel(o) ?? 'Incumbent') : null,
 			// The term's own race slug, flattened onto it by election-api. Prefer the
 			// race's level, which is non-null where Position.level is nullable — the
 			// level is what sends a city slug down the county-expanding branch of
@@ -753,7 +829,7 @@ function buildRecentExperience(
 			return {
 				sortKey: electionDate ?? '',
 				item: {
-					title: `Candidate for ${c.positionName}`,
+					title: `Candidate for ${withoutRetentionQuestion(c.positionName)}`,
 					// The title already names the office; the state alone adds nothing.
 					organization: null,
 					term: formatYear(electionDate),
@@ -962,6 +1038,8 @@ export function buildNearbyOfficialCards(
 	const cards: RelatedPersonCard[] = [];
 	const seen = new Set<string>();
 	for (const oh of officeholders) {
+		// The query asks for current terms only; this holds if election-api ever ignores that.
+		if (oh.isCurrent !== true) continue;
 		const pid = oh.personId ?? null;
 		if (pid && pid.toLowerCase() === excludePersonId.toLowerCase()) continue;
 		const person = pid ? personsById.get(pid.toLowerCase()) : undefined;
@@ -988,7 +1066,7 @@ export function buildNearbyOfficialCards(
 		cards.push({
 			personId: pid,
 			name,
-			subtitle: oh.officeTitle ?? oh.Position?.name ?? oh.positionName ?? null,
+			subtitle: withoutRetentionQuestion(oh.officeTitle ?? oh.Position?.name ?? oh.positionName ?? null),
 			href,
 			isEmpowered: false,
 			isPledged: pledgedFromSpine(person, ...(oh.partyNames ?? [])),
@@ -1209,13 +1287,13 @@ export function composeView(
 	const roleTitle = resolveRoleTitle(persona, person, office, overlay?.roleTitleOverride ?? null);
 	// Someone serving AND running shows both offices in the hero (Figma C):
 	// `roleTitle` carries the seat held, this carries the candidacy beneath it.
-	const candidacyTarget = primaryCand?.positionName ?? null;
+	const candidacyTarget = withoutRetentionQuestion(primaryCand?.positionName ?? null);
 	const secondaryRoleTitle =
-		persona === 'both' && office?.isCurrent === true && candidacyTarget ? `Candidate for ${candidacyTarget}` : null;
+		persona === 'both' && holdsTerm(office) && candidacyTarget ? `Candidate for ${candidacyTarget}` : null;
 	const party = rawParty ?? (partyClass ? PARTY_LABELS[partyClass] : null);
 	// A flagged incumbent with no current term would otherwise borrow the
 	// district and dates of a past term that `pickCurrentOffice` fell back to.
-	const termOffice = persona === 'both' && office?.isCurrent !== true ? null : office;
+	const termOffice = persona === 'both' && !holdsTerm(office) ? null : office;
 	const districtLabel = termOffice?.subAreaValue ?? termOffice?.subAreaName ?? null;
 	// Mirror the loader's stateCode (which includes the candidacy fallback) so a
 	// candidate-only person's sidebar label matches their breadcrumb. Normalized
@@ -1260,6 +1338,8 @@ export function composeView(
 		state,
 		claimed,
 		persona,
+		electLabel: electLabel(office),
+		holdsTerm: holdsTerm(office),
 		partyClass,
 		majorParty,
 		removed,
@@ -1274,11 +1354,11 @@ export function composeView(
 		// Candidate-only people have no held office; fall back to the candidacy's
 		// position so section headings ("About …", "Other Candidates for …") still
 		// name the seat they're running for, matching the Figma candidate frames.
-		officeName: office?.positionName ?? office?.officeTitle ?? candidacyTarget,
+		officeName: withoutRetentionQuestion(office?.positionName ?? office?.officeTitle) ?? candidacyTarget,
 		// Without a loader there is no separate context (the dev fixtures and the
 		// state matrix compose straight from the spine), so the headings name the
 		// same office the sidebar does.
-		positionName: extras.positionName ?? office?.positionName ?? office?.officeTitle ?? candidacyTarget,
+		positionName: withoutRetentionQuestion(extras.positionName ?? office?.positionName ?? office?.officeTitle) ?? candidacyTarget,
 		// Falls back to the class label so this never disagrees with `party`, which
 		// uses the same fallback when the spine names no party at all.
 		partyNames: partyNames.length > 0 ? partyNames : party ? [party] : [],
@@ -1293,6 +1373,7 @@ export function composeView(
 		termLabel: formatTerm(termOffice),
 		electionDate: extras.electionDate ?? null,
 		lastRanYear: formatYear(candidaciesByRecency(person?.Candidacies ?? []).past[0]?.Race?.electionDate ?? null),
+		showPastElectionNote: persona === 'past' || (persona === 'candidate' && ranOnlyInEarlierYears(person)),
 		positionId: extras.positionId ?? office?.positionId ?? null,
 		positionDescription: extras.positionDescription ?? null,
 		positionHref: extras.positionHref ?? null,
@@ -1441,11 +1522,14 @@ async function withChosenPhotos(cards: RelatedPersonCard[], removedPersonIds: Re
 /** Fetches "Nearby Officials" cards for a resolved geo id. */
 async function loadNearbyOfficials(
 	geoId: string | null,
+	mtfcc: string | null,
 	excludePersonId: string,
 	removedPersonIds: Promise<ReadonlySet<string> | null>,
 ): Promise<RelatedPersonCard[]> {
 	if (!geoId) return [];
-	const officeholders = await getOfficeHoldersByGeoId(geoId);
+	// BallotReady geo ids are only unique within one geography type: "23025" is
+	// Somerset County, Maine Senate District 25 and House District 25 at once.
+	const officeholders = (await getOfficeHoldersByGeoId(geoId)).filter((o) => !mtfcc || !o.mtfcc || o.mtfcc === mtfcc);
 	const ids = officeholders
 		.map((o) => o.personId)
 		.filter((id): id is string => Boolean(id) && id!.toLowerCase() !== excludePersonId.toLowerCase());
@@ -1703,7 +1787,7 @@ export async function loadPersonProfile(personId: string): Promise<PersonProfile
 	// lookups the rest of the page waits on. Every read in it folds its failures
 	// into an empty list, so it never rejects; the catch only marks it handled while
 	// it waits, and the join at the end still sees any failure.
-	const nearbyOfficialsPromise = loadNearbyOfficials(geoId, personId, removedPersonIdsPromise);
+	const nearbyOfficialsPromise = loadNearbyOfficials(geoId, office?.mtfcc ?? null, personId, removedPersonIdsPromise);
 	void nearbyOfficialsPromise.catch(() => undefined);
 	const candidacy = await loadPrimaryCandidacy(person, office !== null);
 
@@ -1739,7 +1823,7 @@ export async function loadPersonProfile(personId: string): Promise<PersonProfile
 	// so every line the page builds from them agrees.
 	const independentCityNames = new Set(independentCities?.values() ?? []);
 	const shownPerson = withPlainIndependentCityOffices(person, independentCityNames);
-	const shownPositionName = plainIndependentCityOfficeName(positionName, independentCityNames);
+	const shownPositionName = withoutRetentionQuestion(plainIndependentCityOfficeName(positionName, independentCityNames));
 	// Canonical /elections position href for the context office ("Learn more" and
 	// the breadcrumb's position crumb). Null when neither the race nor the office
 	// term carries a slug the resolver can place.
@@ -1785,7 +1869,7 @@ export async function loadPersonProfile(personId: string): Promise<PersonProfile
 		otherCandidates,
 		nearbyOfficials: nearbyOfficials.map((card) => ({
 			...card,
-			subtitle: plainIndependentCityOfficeName(card.subtitle, independentCityNames),
+			subtitle: withoutRetentionQuestion(plainIndependentCityOfficeName(card.subtitle, independentCityNames)),
 		})),
 		breadcrumb,
 		electionsIndex,

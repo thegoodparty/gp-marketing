@@ -11,6 +11,8 @@ export interface PersonOfficeHolder {
 	positionId?: string | null;
 	/** BallotReady geo id. Powers "Nearby Officials" (same constituency geography). */
 	geoId?: string | null;
+	/** Census MTFCC of the geo id (G4020 county, G5210 state senate...). BallotReady geo ids repeat across these types. */
+	mtfcc?: string | null;
 	positionName: string | null;
 	normalizedPositionName: string | null;
 	officeTitle: string | null;

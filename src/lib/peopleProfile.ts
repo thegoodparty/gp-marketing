@@ -1024,6 +1024,8 @@ export function buildNearbyOfficialCards(
 	const cards: RelatedPersonCard[] = [];
 	const seen = new Set<string>();
 	for (const oh of officeholders) {
+		// The query asks for current terms only; this holds if election-api ever ignores that.
+		if (oh.isCurrent !== true) continue;
 		const pid = oh.personId ?? null;
 		if (pid && pid.toLowerCase() === excludePersonId.toLowerCase()) continue;
 		const person = pid ? personsById.get(pid.toLowerCase()) : undefined;
@@ -1505,11 +1507,14 @@ async function withChosenPhotos(cards: RelatedPersonCard[], removedPersonIds: Re
 /** Fetches "Nearby Officials" cards for a resolved geo id. */
 async function loadNearbyOfficials(
 	geoId: string | null,
+	mtfcc: string | null,
 	excludePersonId: string,
 	removedPersonIds: Promise<ReadonlySet<string> | null>,
 ): Promise<RelatedPersonCard[]> {
 	if (!geoId) return [];
-	const officeholders = await getOfficeHoldersByGeoId(geoId);
+	// BallotReady geo ids are only unique within one geography type: "23025" is
+	// Somerset County, Maine Senate District 25 and House District 25 at once.
+	const officeholders = (await getOfficeHoldersByGeoId(geoId)).filter((o) => !mtfcc || !o.mtfcc || o.mtfcc === mtfcc);
 	const ids = officeholders
 		.map((o) => o.personId)
 		.filter((id): id is string => Boolean(id) && id!.toLowerCase() !== excludePersonId.toLowerCase());
@@ -1767,7 +1772,7 @@ export async function loadPersonProfile(personId: string): Promise<PersonProfile
 	// lookups the rest of the page waits on. Every read in it folds its failures
 	// into an empty list, so it never rejects; the catch only marks it handled while
 	// it waits, and the join at the end still sees any failure.
-	const nearbyOfficialsPromise = loadNearbyOfficials(geoId, personId, removedPersonIdsPromise);
+	const nearbyOfficialsPromise = loadNearbyOfficials(geoId, office?.mtfcc ?? null, personId, removedPersonIdsPromise);
 	void nearbyOfficialsPromise.catch(() => undefined);
 	const candidacy = await loadPrimaryCandidacy(person, office !== null);
 

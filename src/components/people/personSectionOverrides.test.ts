@@ -831,6 +831,79 @@ describe('unclaimed placeholder cards', () => {
 	});
 });
 
+// A term just won and not yet flagged current (PR #570 review): the hero said
+// Elected while the sidebar still hid the term and office contacts, and a
+// winner who was also on a later ballot read as a bare candidate.
+describe('a term just won is shown as held everywhere on the page', () => {
+	afterEach(() => setSystemTime());
+
+	test('the sidebar shows the upcoming term and the office contacts', () => {
+		setSystemTime(new Date('2026-12-02T17:00:00Z'));
+		const view = getDevPersonProfileView('sam-elect-fa5104e5');
+		const overrides = buildPersonSectionOverrides(view!);
+		expect(overrides.component_profileHero?.tags).toEqual(['Elected']);
+		const sidebar = overrides.component_profileContentBlock?.sidebar;
+		expect((sidebar?.topInfos ?? []).map(info => info.label)).toContain('Upcoming Term');
+		expect(sidebar?.officeContacts?.length ?? 0).toBeGreaterThan(0);
+		expect(sidebar?.officeAddress?.length ?? 0).toBeGreaterThan(0);
+	});
+
+	test('a winner also running again keeps the seat above the candidacy', () => {
+		setSystemTime(new Date('2026-12-02T17:00:00Z'));
+		const view = composeView(
+			'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb',
+			{
+				id: 'p2',
+				slug: 'sam-elect-bbbbbbbb',
+				firstName: 'Sam',
+				middleName: null,
+				lastName: 'Elect',
+				nickname: null,
+				suffix: null,
+				fullName: 'Sam Elect',
+				bioText: null,
+				headshotUrl: null,
+				websiteUrl: null,
+				linkedinUrl: null,
+				facebookUrl: null,
+				twitterUrl: null,
+				instagramUrl: null,
+				state: 'ME',
+				Candidacies: [{ id: 'c1', positionName: 'Maine Governor', Race: { electionDate: '2099-11-05' } }],
+				OfficeHolders: [
+					{
+						id: 'o1',
+						positionName: null,
+						normalizedPositionName: null,
+						officeTitle: 'Maine House of Representatives - District 44',
+						partyNames: [],
+						startAt: '2026-12-09',
+						endAt: '2028-12-06',
+						termDateSpecificity: null,
+						isCurrent: false,
+						isAppointed: null,
+						numberOfSeats: null,
+						state: 'ME',
+						subAreaName: null,
+						subAreaValue: null,
+						websiteUrl: null,
+						officePhone: null,
+						officeEmail: null,
+						mailingCity: null,
+						mailingState: null,
+					},
+				],
+			},
+			null,
+		);
+		expect(view.persona).toBe('both');
+		expect(view.roleTitle).toBe('Maine House of Representatives - District 44');
+		expect(view.secondaryRoleTitle).toBe('Candidate for Maine Governor');
+		expect(view.termLabel).not.toBeNull();
+		expect(buildPersonSectionOverrides(view).component_profileHero?.tags).toEqual(['Elected', 'Candidate']);
+	});
+});
+
 // Mark L. Wilson (2026-12-02): a candidate whose only run was in 2024 never
 // held office, so the page read as a live candidacy with no note that the race
 // is over. This year's races wait for results.

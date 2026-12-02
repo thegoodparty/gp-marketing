@@ -281,9 +281,9 @@ export function ProfileHero(props: ProfileHeroProps) {
 	const showBrandMark = props.showBrandMark ?? attributionMode === 'empowered';
 	const tags = props.tags?.filter(Boolean) ?? [];
 
-	// Per Figma the persona pill is colour-coded by label: an in-office "Incumbent"
+	// Per Figma the persona pill is colour-coded by label: an in-office "Incumbent" (or newly "Elected" / "Retained")
 	// reads halo-green, everyone else (Candidate / Former Official) reads bright-yellow.
-	const tagFill = (label: string): string => (label === 'Incumbent' ? 'bg-halo-green-50' : 'bg-bright-yellow-50');
+	const tagFill = (label: string): string => (['Incumbent', 'Elected', 'Retained'].includes(label) ? 'bg-halo-green-50' : 'bg-bright-yellow-50');
 
 	return (
 		<section className={cn(base(), props.className)} data-component="ProfileHero">

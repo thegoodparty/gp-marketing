@@ -255,6 +255,13 @@ export interface PersonProfileView {
 	 * no year for every former official with a run on record (Emily, 2026-10-12).
 	 */
 	lastRanYear: string | null;
+	/**
+	 * Shows the past-election note: every former official, and a candidate whose
+	 * runs are all over and whose last one was in an earlier calendar year. This
+	 * year's races wait for results, which the feeds do not carry, so a winner is
+	 * not told they "last ran" before their term loads (Emily, 2026-12-02).
+	 */
+	showPastElectionNote: boolean;
 	positionId: string | null;
 	positionDescription: string | null;
 	/** Canonical /elections position page href for the person's own office ("Learn more"). */
@@ -494,6 +501,13 @@ function formatTerm(office: PersonOfficeHolder | null): string | null {
  * not guarantee an order, so anything that reads "the" candidacy off the array
  * must go through this or it risks naming a race the person already ran.
  */
+/** Every run is over, and the latest was in a calendar year before this one. */
+function ranOnlyInEarlierYears(person: PersonItem | null): boolean {
+	const { upcoming, undated, past } = candidaciesByRecency(person?.Candidacies ?? []);
+	const last = toLocalDay(past[0]?.Race?.electionDate);
+	return upcoming.length === 0 && undated.length === 0 && last !== null && last.getFullYear() < startOfElectionDay().getFullYear();
+}
+
 function candidaciesByRecency(candidacies: PersonCandidacySummary[]): {
 	upcoming: PersonCandidacySummary[];
 	past: PersonCandidacySummary[];
@@ -1293,6 +1307,7 @@ export function composeView(
 		termLabel: formatTerm(termOffice),
 		electionDate: extras.electionDate ?? null,
 		lastRanYear: formatYear(candidaciesByRecency(person?.Candidacies ?? []).past[0]?.Race?.electionDate ?? null),
+		showPastElectionNote: persona === 'past' || (persona === 'candidate' && ranOnlyInEarlierYears(person)),
 		positionId: extras.positionId ?? office?.positionId ?? null,
 		positionDescription: extras.positionDescription ?? null,
 		positionHref: extras.positionHref ?? null,

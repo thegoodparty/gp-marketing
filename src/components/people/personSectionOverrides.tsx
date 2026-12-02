@@ -444,7 +444,8 @@ function buildAuthoredPlaceholderSections(view: PersonProfileView): SectionMap {
 
 /**
  * Past-election disclaimer shown at the top of the content well for persona
- * `past` (Figma states G 1958:113149 + H 1970:113742). It reuses the Figma "CTA
+ * `past` (Figma states G 1958:113149 + H 1970:113742), and for a candidate whose
+ * last run was in an earlier year (see `showPastElectionNote`). It reuses the Figma "CTA
  * Section Module" treatment — a light-blue (blue-100) card with centered copy and
  * a dark "Start exploring" button — and carries the frames' verbatim copy.
  *
@@ -822,7 +823,7 @@ export function buildPersonSectionOverrides(view: PersonProfileView): SectionOve
 			? buildAuthoredPlaceholderSections(view)
 			: {};
 	const contentCards: ProfileContentCardProps[] = [
-		...(view.persona === 'past' ? [pastElectionDisclaimer(view)] : []),
+		...(view.showPastElectionNote ? [pastElectionDisclaimer(view)] : []),
 		...orderedSectionCards(view, { ...authoredSections, ...buildCivicSections(view) }),
 	];
 	const sidebar = buildSidebar(view);

@@ -903,3 +903,65 @@ describe('a term just won is shown as held everywhere on the page', () => {
 		expect(buildPersonSectionOverrides(view).component_profileHero?.tags).toEqual(['Elected', 'Candidate']);
 	});
 });
+
+// Mark L. Wilson (2026-12-02): a candidate whose only run was in 2024 never
+// held office, so the page read as a live candidacy with no note that the race
+// is over. This year's races wait for results.
+describe('a candidate whose runs are all in earlier years gets the past-election note', () => {
+	const candidate = (electionDate: string) =>
+		composeView(
+			'cccccccc-cccc-cccc-cccc-cccccccccccc',
+			{
+				id: 'p3',
+				slug: 'mark-wilson-cccccccc',
+				firstName: 'Mark',
+				middleName: null,
+				lastName: 'Wilson',
+				nickname: null,
+				suffix: null,
+				fullName: 'Mark Wilson',
+				bioText: null,
+				headshotUrl: null,
+				websiteUrl: null,
+				linkedinUrl: null,
+				facebookUrl: null,
+				twitterUrl: null,
+				instagramUrl: null,
+				state: 'FL',
+				Candidacies: [{ id: 'c1', positionName: 'Highlands County Commission - District 3', Race: { electionDate } }],
+			},
+			null,
+		);
+	const noteCopy = (view: ReturnType<typeof candidate>) =>
+		contentCardsFor(view).some(card => card.raw === true && renderToStaticMarkup(card.content as ReactElement).includes('last ran for office'));
+
+	function contentCardsFor(view: ReturnType<typeof candidate>) {
+		return buildPersonSectionOverrides(view).component_profileContentBlock?.contentCards ?? [];
+	}
+
+	afterEach(() => setSystemTime());
+
+	test('a 2024 run shows the note and keeps the candidate title', () => {
+		setSystemTime(new Date('2026-12-02T17:00:00Z'));
+		const view = candidate('2024-11-05');
+		expect(view.persona).toBe('candidate');
+		expect(view.roleTitle).toBe('Candidate for Highlands County Commission - District 3');
+		expect(view.showPastElectionNote).toBe(true);
+		expect(noteCopy(view)).toBe(true);
+	});
+
+	test('a run earlier this year waits for results', () => {
+		setSystemTime(new Date('2026-12-02T17:00:00Z'));
+		expect(candidate('2026-11-03').showPastElectionNote).toBe(false);
+	});
+
+	test('the same run gets the note once the year turns', () => {
+		setSystemTime(new Date('2027-01-02T17:00:00Z'));
+		expect(candidate('2026-11-03').showPastElectionNote).toBe(true);
+	});
+
+	test('an upcoming run never shows it', () => {
+		setSystemTime(new Date('2026-12-02T17:00:00Z'));
+		expect(candidate('2028-11-07').showPastElectionNote).toBe(false);
+	});
+});

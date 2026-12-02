@@ -180,6 +180,8 @@ export interface PersonProfileView {
 	persona: PersonPersona;
 	/** "Elected" (or "Retained" after a retention vote) while the held term is one just won and has not started yet; see `electLabel`. */
 	electLabel?: ElectLabel | null;
+	/** Holds the picked term now or has just won it (`isCurrent`, or `isElectTerm`); drives everything that shows the seat as held. */
+	holdsTerm?: boolean;
 	partyClass: PartyClass | null;
 	/** True for Republican/Democrat — strips the empowerment framing (states I/J). */
 	majorParty: boolean;
@@ -421,6 +423,11 @@ export function isElectTerm(office: PersonOfficeHolder | null, now: Date = new D
 	return end > today && start >= earliestStart;
 }
 
+/** A term the page shows as held: flagged current, or just won and not yet flagged (`isElectTerm`). */
+export function holdsTerm(office: PersonOfficeHolder | null, now: Date = new Date()): boolean {
+	return office?.isCurrent === true || isElectTerm(office, now);
+}
+
 export type ElectLabel = 'Elected' | 'Retained';
 
 /**
@@ -441,7 +448,7 @@ export function resolvePersona(
 	office: PersonOfficeHolder | null,
 ): PersonPersona {
 	const runningNow = isRunningNow(person);
-	const isCurrentlyInOffice = office?.isCurrent === true || isFlaggedIncumbent(person) || isElectTerm(office);
+	const isCurrentlyInOffice = holdsTerm(office) || isFlaggedIncumbent(person);
 	const heldOfficeBefore = (person?.OfficeHolders?.length ?? 0) > 0;
 
 	if (runningNow && isCurrentlyInOffice) return 'both';
@@ -636,7 +643,7 @@ function resolveRoleTitle(
 		case 'both':
 			// An incumbent flagged only on the candidacy has no current term, so the
 			// held-seat title would be empty or a past term's; name the race instead.
-			if (office?.isCurrent !== true) {
+			if (!holdsTerm(office)) {
 				const target = candidateOfficeName(person);
 				return target ? `Candidate for ${target}` : 'Candidate';
 			}
@@ -788,7 +795,7 @@ function buildRecentExperience(
 			organization: null,
 			term: formatTerm(o),
 			// Current terms read as "Incumbent"; past terms let the year range speak.
-			status: o.isCurrent === true || isElectTerm(o) ? (electLabel(o) ?? 'Incumbent') : null,
+			status: holdsTerm(o) ? (electLabel(o) ?? 'Incumbent') : null,
 			// The term's own race slug, flattened onto it by election-api. Prefer the
 			// race's level, which is non-null where Position.level is nullable — the
 			// level is what sends a city slug down the county-expanding branch of
@@ -1266,11 +1273,11 @@ export function composeView(
 	// `roleTitle` carries the seat held, this carries the candidacy beneath it.
 	const candidacyTarget = withoutRetentionQuestion(primaryCand?.positionName ?? null);
 	const secondaryRoleTitle =
-		persona === 'both' && office?.isCurrent === true && candidacyTarget ? `Candidate for ${candidacyTarget}` : null;
+		persona === 'both' && holdsTerm(office) && candidacyTarget ? `Candidate for ${candidacyTarget}` : null;
 	const party = rawParty ?? (partyClass ? PARTY_LABELS[partyClass] : null);
 	// A flagged incumbent with no current term would otherwise borrow the
 	// district and dates of a past term that `pickCurrentOffice` fell back to.
-	const termOffice = persona === 'both' && office?.isCurrent !== true ? null : office;
+	const termOffice = persona === 'both' && !holdsTerm(office) ? null : office;
 	const districtLabel = termOffice?.subAreaValue ?? termOffice?.subAreaName ?? null;
 	// Mirror the loader's stateCode (which includes the candidacy fallback) so a
 	// candidate-only person's sidebar label matches their breadcrumb. Normalized
@@ -1316,6 +1323,7 @@ export function composeView(
 		claimed,
 		persona,
 		electLabel: electLabel(office),
+		holdsTerm: holdsTerm(office),
 		partyClass,
 		majorParty,
 		removed,

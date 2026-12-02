@@ -633,7 +633,7 @@ export async function getOfficeHoldersByPerson(personId: string): Promise<Person
  * names/slugs separately via getPersonsByIds.
  */
 export async function getOfficeHoldersByGeoId(geoId: string): Promise<PersonOfficeHolder[]> {
-	const searchParams = new URLSearchParams({ geoId, includePosition: 'true' });
+	const searchParams = new URLSearchParams({ geoId, isCurrent: 'true', includePosition: 'true' });
 	return (await fetchElectionList<PersonOfficeHolder>('officeholders', searchParams, CACHE_OPTIONS)) ?? [];
 }
 

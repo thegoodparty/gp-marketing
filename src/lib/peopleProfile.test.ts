@@ -1575,7 +1575,7 @@ describe('pledge eligibility is decided before the pledge flag', () => {
 
 	test('related-person cards apply the same Confirmed Candidate gate', () => {
 		const OTHER = '22222222-2222-2222-2222-222222222222';
-		const office = makeOffice({ personId: OTHER, officeTitle: 'mayor', partyNames: ['Independent'] });
+		const office = makeOffice({ isCurrent: true, personId: OTHER, officeTitle: 'mayor', partyNames: ['Independent'] });
 		const pledged = (confirmedCandidate?: string) =>
 			buildNearbyOfficialCards(
 				[office],
@@ -1740,7 +1740,7 @@ describe('districtTag', () => {
 	test('a nearby official is tagged with their own seat; other candidates with the race\u2019s', () => {
 		const OTHER = '22222222-2222-2222-2222-222222222222';
 		const [nearby] = buildNearbyOfficialCards(
-			[makeOffice({ personId: OTHER, officeTitle: 'mayor', subAreaName: 'Ward', subAreaValue: '3' })],
+			[makeOffice({ isCurrent: true, personId: OTHER, officeTitle: 'mayor', subAreaName: 'Ward', subAreaValue: '3' })],
 			new Map(),
 			PID,
 			NO_REMOVALS,
@@ -1765,7 +1765,7 @@ describe('districtTag', () => {
 				?.majorParty,
 		).toBe(true);
 		expect(
-			buildNearbyOfficialCards([makeOffice({ personId: OTHER, officeTitle: 'mayor', partyNames: ['Working Families', 'Democratic'] })], new Map(), PID, NO_REMOVALS)[0]
+			buildNearbyOfficialCards([makeOffice({ isCurrent: true, personId: OTHER, officeTitle: 'mayor', partyNames: ['Working Families', 'Democratic'] })], new Map(), PID, NO_REMOVALS)[0]
 				?.majorParty,
 		).toBe(true);
 		expect(buildOtherCandidateCards([{ id: 'c1', personId: OTHER, firstName: 'Ada', lastName: 'Lee' }], new Map(), PID, NO_REMOVALS)[0]?.tag).toBeNull();
@@ -1944,7 +1944,7 @@ describe('buildNearbyOfficialCards', () => {
 
 	test('takes the spine fullName, re-cased', () => {
 		const cards = buildNearbyOfficialCards(
-			[makeOffice({ personId: OTHER, officeTitle: 'city council member' })],
+			[makeOffice({ isCurrent: true, personId: OTHER, officeTitle: 'city council member' })],
 			personsById(makePerson({ id: OTHER, fullName: 'chris lewis' })),
 			PID,
 			NO_REMOVALS,
@@ -1954,7 +1954,7 @@ describe('buildNearbyOfficialCards', () => {
 
 	test('falls through to first + last when fullName is absent', () => {
 		const cards = buildNearbyOfficialCards(
-			[makeOffice({ personId: OTHER })],
+			[makeOffice({ isCurrent: true, personId: OTHER })],
 			personsById(makePerson({ id: OTHER, firstName: 'chris', lastName: 'lewis' })),
 			PID,
 			NO_REMOVALS,
@@ -1965,23 +1965,23 @@ describe('buildNearbyOfficialCards', () => {
 	// Rows with no linked person still render a card, labelled by the office. The
 	// title comes from the same spine as the names and arrives uncased too.
 	test('falls through to the office title, cased', () => {
-		const cards = buildNearbyOfficialCards([makeOffice({ officeTitle: 'city council member' })], new Map(), PID, NO_REMOVALS);
+		const cards = buildNearbyOfficialCards([makeOffice({ isCurrent: true, officeTitle: 'city council member' })], new Map(), PID, NO_REMOVALS);
 		expect(cards.map((c) => c.name)).toEqual(['City Council Member']);
 	});
 
 	test('skips a row with no name and no office title', () => {
-		expect(buildNearbyOfficialCards([makeOffice({})], new Map(), PID, NO_REMOVALS)).toEqual([]);
+		expect(buildNearbyOfficialCards([makeOffice({ isCurrent: true })], new Map(), PID, NO_REMOVALS)).toEqual([]);
 	});
 
 	test('excludes the subject of the profile', () => {
-		expect(buildNearbyOfficialCards([makeOffice({ personId: PID, officeTitle: 'mayor' })], new Map(), PID, NO_REMOVALS)).toEqual([]);
+		expect(buildNearbyOfficialCards([makeOffice({ isCurrent: true, personId: PID, officeTitle: 'mayor' })], new Map(), PID, NO_REMOVALS)).toEqual([]);
 	});
 
 	// The pledge flag was already in memory here — `loadNearbyOfficials` resolves
 	// the same persons for their names — and the builder simply never read it.
 	test('carries the spine pledge flag through', () => {
 		const cards = buildNearbyOfficialCards(
-			[makeOffice({ personId: OTHER, officeTitle: 'mayor', partyNames: ['Independent'] })],
+			[makeOffice({ isCurrent: true, personId: OTHER, officeTitle: 'mayor', partyNames: ['Independent'] })],
 			personsById(makePerson({ id: OTHER, fullName: 'chris lewis', isPledged: true })),
 			PID,
 			NO_REMOVALS,
@@ -1991,7 +1991,7 @@ describe('buildNearbyOfficialCards', () => {
 
 	test('is not pledged when the spine says nothing', () => {
 		const cards = buildNearbyOfficialCards(
-			[makeOffice({ personId: OTHER, officeTitle: 'mayor', partyNames: ['Independent'] })],
+			[makeOffice({ isCurrent: true, personId: OTHER, officeTitle: 'mayor', partyNames: ['Independent'] })],
 			personsById(makePerson({ id: OTHER, fullName: 'chris lewis' })),
 			PID,
 			NO_REMOVALS,
@@ -2002,7 +2002,7 @@ describe('buildNearbyOfficialCards', () => {
 	// A row with no linked person still renders a card, labelled by its office.
 	// There is no one to have pledged, so it must not claim anyone did.
 	test('is not pledged when there is no person to look up', () => {
-		const cards = buildNearbyOfficialCards([makeOffice({ officeTitle: 'city council member' })], new Map(), PID, NO_REMOVALS);
+		const cards = buildNearbyOfficialCards([makeOffice({ isCurrent: true, officeTitle: 'city council member' })], new Map(), PID, NO_REMOVALS);
 		expect(cards.map((c) => c.isPledged)).toEqual([false]);
 	});
 
@@ -2011,7 +2011,7 @@ describe('buildNearbyOfficialCards', () => {
 	// it links to.
 	test('a major-party official is not pledged even when the flag says so', () => {
 		const cards = buildNearbyOfficialCards(
-			[makeOffice({ personId: OTHER, officeTitle: 'mayor', partyNames: ['Democratic'] })],
+			[makeOffice({ isCurrent: true, personId: OTHER, officeTitle: 'mayor', partyNames: ['Democratic'] })],
 			personsById(makePerson({ id: OTHER, fullName: 'chris lewis', isPledged: true })),
 			PID,
 			NO_REMOVALS,
@@ -2024,7 +2024,7 @@ describe('buildNearbyOfficialCards', () => {
 	// pledge for someone whose own profile may call them ineligible.
 	test('an unknown party is not enough to claim the pledge', () => {
 		const cards = buildNearbyOfficialCards(
-			[makeOffice({ personId: OTHER, officeTitle: 'mayor', partyNames: [] })],
+			[makeOffice({ isCurrent: true, personId: OTHER, officeTitle: 'mayor', partyNames: [] })],
 			personsById(makePerson({ id: OTHER, fullName: 'chris lewis', isPledged: true })),
 			PID,
 			NO_REMOVALS,
@@ -2036,7 +2036,7 @@ describe('buildNearbyOfficialCards', () => {
 	// an Independent office row on its own must not outvote it.
 	test('a major-party signal elsewhere on the person disqualifies', () => {
 		const cards = buildNearbyOfficialCards(
-			[makeOffice({ personId: OTHER, officeTitle: 'mayor', partyNames: ['Independent'] })],
+			[makeOffice({ isCurrent: true, personId: OTHER, officeTitle: 'mayor', partyNames: ['Independent'] })],
 			personsById(
 				makePerson({
 					id: OTHER,
@@ -2162,7 +2162,7 @@ describe('removed people never keep a card photo', () => {
 	});
 
 	test('drops a removed officeholder photo on Nearby Officials too', () => {
-		const officeholder = makeOffice({ personId: REMOVED, officeTitle: 'mayor' });
+		const officeholder = makeOffice({ isCurrent: true, personId: REMOVED, officeTitle: 'mayor' });
 		const persons = new Map([[REMOVED.toLowerCase(), makePerson({ id: REMOVED, fullName: 'chris lewis', headshotUrl: 'https://cdn.example.org/x.jpg' })]]);
 		const cards = buildNearbyOfficialCards([officeholder], persons, SUBJECT, new Set([REMOVED.toLowerCase()]));
 		expect(cards).toHaveLength(1);

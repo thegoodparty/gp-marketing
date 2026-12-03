@@ -49,6 +49,10 @@ describe('findRedirectRule', () => {
 		expect(findRedirectRule(map, '/people/jane-q-doe-1a2b3c4d')).toEqual({ gone: true });
 		expect(findRedirectRule(map, '/people/x-1A2B3C4D')).toEqual({ gone: true });
 		expect(findRedirectRule(map, '/people/1a2b3c4d')).toEqual({ gone: true });
+		expect(findRedirectRule(map, '/people/jane-doe-1a2b3c4d-0000-4000-8000-000000000000')).toEqual({ gone: true });
+		expect(findRedirectRule(map, '/people/jane-doe-%31%61%32%62%33%63%34%64')).toEqual({ gone: true });
+		expect(findRedirectRule(map, '/people/jane%2Ddoe-1a2b3c4d')).toEqual({ gone: true });
+		expect(findRedirectRule(map, '/people/jane-doe-1a2b3c4d%')).toBeUndefined();
 	});
 
 	it('does not stretch an ordinary redirect to other spellings', () => {
@@ -57,6 +61,8 @@ describe('findRedirectRule', () => {
 
 	it('leaves other profiles and paths alone', () => {
 		expect(findRedirectRule(map, '/people/jane-doe-1a2b3c4e')).toBeUndefined();
+		expect(findRedirectRule(map, '/people/jane-doe-1a2b3c4e-0000-4000-8000-000000000000')).toBeUndefined();
+		expect(findRedirectRule(map, '/people/jane-doe-1a2b3c4d-0000')).toBeUndefined();
 		expect(findRedirectRule(map, '/people/jane-doe-1a2b3c4d/extra')).toBeUndefined();
 		expect(findRedirectRule(map, '/jane-doe-1a2b3c4d')).toBeUndefined();
 		expect(findRedirectRule(map, '/old-page-2')).toBeUndefined();

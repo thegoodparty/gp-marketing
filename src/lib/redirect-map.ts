@@ -38,26 +38,37 @@ export function entriesToRedirectMap(entries: RedirectEntry[] | null | undefined
 	return map;
 }
 
-const PEOPLE_ID8_RE = /^\/people\/(?:[^/]+-)?([0-9a-f]{8})$/i;
+const PEOPLE_ID8_RE = /^\/people\/(?:[^/]+-)?([0-9a-f]{8})(?:-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})?$/i;
 
 const peopleId8 = (path: string): string | undefined => PEOPLE_ID8_RE.exec(path)?.[1]?.toLowerCase();
+
+const decodePath = (path: string): string => {
+	try {
+		return decodeURIComponent(path);
+	} catch {
+		return path;
+	}
+};
 
 /**
  * The /people route resolves a profile by the 8-hex id at the end of the slug
  * and ignores the name in front of it (a person with no name gets the bare id
- * as the whole slug), so a takedown entered for one spelling
- * would leave every other spelling (an old name, a typo Google kept) resolving
- * and 308-ing to the canonical URL. A gone entry on a /people URL therefore
- * covers every slug with the same id, answering each one with a 410 directly.
+ * as the whole slug), so a takedown entered for one spelling would leave every
+ * other spelling (an old name, a typo Google kept) resolving and 308-ing to the
+ * canonical URL. A gone entry on a /people URL therefore covers every slug with
+ * the same id, answering each one with a 410 directly. That includes the legacy
+ * `<name>-<full uuid>` form, whose first 8 hex are the id, and percent-encoded
+ * paths, which the route decodes before resolving.
  */
 export function findRedirectRule(map: RedirectMap, pathname: string): RedirectRule | undefined {
-	const exact = map[pathname];
+	const decoded = decodePath(pathname);
+	const exact = map[pathname] ?? map[decoded];
 	if (exact) return exact;
 
-	const id8 = peopleId8(pathname);
+	const id8 = peopleId8(decoded);
 	if (!id8) return undefined;
 	for (const [from, rule] of Object.entries(map)) {
-		if ('gone' in rule && peopleId8(from) === id8) return rule;
+		if ('gone' in rule && peopleId8(decodePath(from)) === id8) return rule;
 	}
 	return undefined;
 }

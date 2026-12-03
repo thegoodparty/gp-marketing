@@ -18,14 +18,21 @@ export const redirectItem = {
       type: 'field_fromUrl',
     },
     {
+      title: 'Remove Page (410 Gone)',
+      name: 'field_redirectGone',
+      type: 'field_redirectGone',
+    },
+    {
       title: 'To URL',
       name: 'field_toUrl',
       type: 'field_toUrl',
+      hidden: (x) => x.parent?.field_redirectGone === true,
     },
     {
       title: 'Mark as Permanent (308)',
       name: 'field_permanentRedirect',
       type: 'field_permanentRedirect',
+      hidden: (x) => x.parent?.field_redirectGone === true,
     },
     {
       title: 'Redirect Note',
@@ -38,6 +45,7 @@ export const redirectItem = {
       title: 'field_fromUrl',
       _type: '_type',
       subtitle: 'field_toUrl',
+      gone: 'field_redirectGone',
     },
     prepare: x => {
 const infer = {
@@ -49,6 +57,6 @@ const infer = {
         title: 'Redirect Item',
       },
     }
-         const title = resolveValue('title', redirectItem.preview.select, x);         const subtitle = resolveValue('subtitle', redirectItem.preview.select, x);         const media = resolveValue('media', redirectItem.preview.select, x);         return handleReplacements({           title: infer.singletonTitle || title || undefined,           subtitle: subtitle ? subtitle : infer.fallback['title'],           media: media || infer.icon         }, x, infer.fallback);       },
+         const title = resolveValue('title', redirectItem.preview.select, x);         const subtitle = resolveValue('subtitle', redirectItem.preview.select, x);         const media = resolveValue('media', redirectItem.preview.select, x);         return handleReplacements({           title: infer.singletonTitle || title || undefined,           subtitle: x.gone ? '410 Gone (page removed)' : subtitle ? subtitle : infer.fallback['title'],           media: media || infer.icon         }, x, infer.fallback);       },
   },
 }

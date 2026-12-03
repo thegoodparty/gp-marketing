@@ -35,6 +35,10 @@ Studio (the CMS, served at `/studio/main`), do not open a PR:
   URL whose article was unpublished or merged falls back to a permanent redirect to
   `/blog` on its own; add a redirect in Sanity when the old URL should land on a
   specific surviving article instead, since that entry wins over the fallback.
+  A redirect entry with "Remove Page (410 Gone)" turned on takes its URL down
+  instead: it returns 410 Gone and sends the visitor nowhere. Use it for privacy
+  takedowns. On a `/people/<name>-<id8>` URL it covers every name spelling that
+  ends in the same id, because the profile route ignores the name.
 - A/B experiment variants.
 - Embeds via the Embedded Block, as long as the provider is one the block supports:
   HubSpot (forms, meetings), YouTube, Vimeo, Calendly, Navattic, VoteAmerica. Any

@@ -1,16 +1,19 @@
 import { dataset, projectId } from '~/lib/env';
 
-export type RedirectMap = Record<string, { to: string; permanent: boolean }>;
+export type RedirectRule = { to: string; permanent: boolean } | { gone: true };
+
+export type RedirectMap = Record<string, RedirectRule>;
 
 export interface RedirectEntry {
 	field_fromUrl?: string;
 	field_toUrl?: string;
 	field_permanentRedirect?: boolean;
+	field_redirectGone?: boolean;
 }
 
 /** GROQ for CMS-driven paths; keep in sync with `src/app/api/redirects/route.ts`. */
 export const REDIRECTS_GROQ =
-	'*[_type=="goodpartyOrg_redirects"][0].list_redirects[]{field_fromUrl,field_toUrl,field_permanentRedirect}';
+	'*[_type=="goodpartyOrg_redirects"][0].list_redirects[]{field_fromUrl,field_toUrl,field_permanentRedirect,field_redirectGone}';
 
 const SANITY_QUERY_API_VERSION = '2025-10-08';
 
@@ -22,7 +25,10 @@ export function entriesToRedirectMap(entries: RedirectEntry[] | null | undefined
 	const map: RedirectMap = {};
 	if (!entries) return map;
 	for (const entry of entries) {
-		if (entry.field_fromUrl && entry.field_toUrl) {
+		if (!entry.field_fromUrl) continue;
+		if (entry.field_redirectGone) {
+			map[normalizePath(entry.field_fromUrl)] = { gone: true };
+		} else if (entry.field_toUrl) {
 			map[normalizePath(entry.field_fromUrl)] = {
 				to: entry.field_toUrl,
 				permanent: entry.field_permanentRedirect ?? false,
@@ -30,6 +36,29 @@ export function entriesToRedirectMap(entries: RedirectEntry[] | null | undefined
 		}
 	}
 	return map;
+}
+
+const PEOPLE_ID8_RE = /^\/people\/[^/]+-([0-9a-f]{8})$/i;
+
+const peopleId8 = (path: string): string | undefined => PEOPLE_ID8_RE.exec(path)?.[1]?.toLowerCase();
+
+/**
+ * The /people route resolves a profile by the 8-hex id at the end of the slug
+ * and ignores the name in front of it, so a takedown entered for one spelling
+ * would leave every other spelling (an old name, a typo Google kept) resolving
+ * and 308-ing to the canonical URL. A gone entry on a /people URL therefore
+ * covers every slug with the same id, answering each one with a 410 directly.
+ */
+export function findRedirectRule(map: RedirectMap, pathname: string): RedirectRule | undefined {
+	const exact = map[pathname];
+	if (exact) return exact;
+
+	const id8 = peopleId8(pathname);
+	if (!id8) return undefined;
+	for (const [from, rule] of Object.entries(map)) {
+		if ('gone' in rule && peopleId8(from) === id8) return rule;
+	}
+	return undefined;
 }
 
 const REDIRECT_MAP_TTL_MS = 60_000;

@@ -101,6 +101,7 @@ import { field_metaDescription } from './field_metaDescription.ts';
 import { field_iconColor6Colors } from './field_iconColor6Colors.ts';
 import { field_linkText } from './field_linkText.ts';
 import { field_redirectNote } from './field_redirectNote.ts';
+import { field_redirectGone } from './field_redirectGone.ts';
 import { field_ctaInternalNote } from './field_ctaInternalNote.ts';
 import { field_ctaAction } from './field_ctaAction.ts';
 import { field_componentColor6ColorsInverse } from './field_componentColor6ColorsInverse.ts';
@@ -221,6 +222,7 @@ export const fieldSchema = [
 	field_iconColor6Colors,
 	field_linkText,
 	field_redirectNote,
+	field_redirectGone,
 	field_ctaInternalNote,
 	field_ctaAction,
 	field_componentColor6ColorsInverse,

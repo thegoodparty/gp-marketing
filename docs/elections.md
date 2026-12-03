@@ -555,6 +555,14 @@ republishing one. A takedown propagates immediately because gp-api tells
 route busts the feed's cache tag as well as the person's own. What refreshes
 every other read on these pages is in `docs/page-refresh.md`.
 
+When the person asks for the URL itself to stop answering (no "removal
+requested" page and no redirect), add an entry in Studio's Redirects with
+"Remove Page (410 Gone)" on. `src/middleware.ts` answers it with a 410 before the
+route runs, for every `/people/*-<id8>` slug with the same id
+(`findRedirectRule` in `src/lib/redirect-map.ts`). It does not replace the
+admin-console takedown: if the Sanity read fails, middleware carries on without
+CMS rules and the route serves whatever gp-api says, so keep both in place.
+
 Note this suppresses only what *we* publish. The image itself is usually hosted
 by BallotReady and stays live at its own URL, so a genuine takedown request also
 has to go upstream to them.

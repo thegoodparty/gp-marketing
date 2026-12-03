@@ -5,6 +5,7 @@ import { retiredDdhqAnswer } from '~/lib/people-retired-ddhq';
 import {
 	type RedirectMap,
 	fetchRedirectMapFromSanityCdn,
+	findRedirectRule,
 	normalizePath,
 } from '~/lib/redirect-map';
 import { urlWithoutHubSpotTrackingParams } from '~/lib/stripHubSpotTrackingParams';
@@ -73,6 +74,10 @@ const RETIRED_PROFILE_GONE_BODY =
 	'<!doctype html><title>Profile no longer available</title>' +
 	'<p>This profile is no longer on GoodParty.org. <a href="/elections">Browse elections we know about</a>.</p>';
 
+const REMOVED_PAGE_GONE_BODY =
+	'<!doctype html><meta name="robots" content="noindex"><title>Page no longer available</title>' +
+	'<p>This page is no longer on GoodParty.org. <a href="/">Go to the home page</a>.</p>';
+
 export async function middleware(request: NextRequest): Promise<NextResponse> {
 	const noIndex = shouldNoIndexHost(request.headers.get('host') ?? request.nextUrl.hostname);
 	const withNoIndex = (response: NextResponse): NextResponse => {
@@ -101,7 +106,16 @@ export async function middleware(request: NextRequest): Promise<NextResponse> {
 	}
 
 	const pathname = normalizePath(request.nextUrl.pathname);
-	const match = map[pathname];
+	const match = findRedirectRule(map, pathname);
+
+	if (match && 'gone' in match) {
+		return withNoIndex(
+			new NextResponse(REMOVED_PAGE_GONE_BODY, {
+				status: 410,
+				headers: { 'content-type': 'text/html; charset=utf-8', 'x-robots-tag': 'noindex' },
+			}),
+		);
+	}
 
 	if (match) {
 		const destination = match.to.startsWith('http')

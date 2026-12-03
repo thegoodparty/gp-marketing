@@ -190,6 +190,8 @@ export type Field_ctaAction = 'Internal' | 'External' | 'Anchor' | 'Download' | 
 
 export type Field_ctaInternalNote = string;
 
+export type Field_redirectGone = boolean;
+
 export type Field_redirectNote = string;
 
 export type Field_linkText = string;
@@ -2286,6 +2288,7 @@ export type CtaMessaging = {
 export type RedirectItem = {
 	_type: 'redirectItem';
 	field_fromUrl?: Field_fromUrl;
+	field_redirectGone?: Field_redirectGone;
 	field_toUrl?: Field_toUrl;
 	field_permanentRedirect?: Field_permanentRedirect;
 	field_redirectNote?: Field_redirectNote;
@@ -3737,6 +3740,7 @@ export type AllSanitySchemaTypes =
 	| Field_componentColor6ColorsInverse
 	| Field_ctaAction
 	| Field_ctaInternalNote
+	| Field_redirectGone
 	| Field_redirectNote
 	| Field_linkText
 	| Field_iconColor6Colors

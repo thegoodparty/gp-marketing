@@ -1032,6 +1032,13 @@
     }
   },
   {
+    "name": "field_redirectGone",
+    "type": "type",
+    "value": {
+      "type": "boolean"
+    }
+  },
+  {
     "name": "field_redirectNote",
     "type": "type",
     "value": {
@@ -13068,6 +13075,14 @@
           "value": {
             "type": "inline",
             "name": "field_fromUrl"
+          },
+          "optional": true
+        },
+        "field_redirectGone": {
+          "type": "objectAttribute",
+          "value": {
+            "type": "inline",
+            "name": "field_redirectGone"
           },
           "optional": true
         },

@@ -62,6 +62,7 @@ export function findRedirectRule(map: RedirectMap, pathname: string): RedirectRu
 }
 
 const REDIRECT_MAP_TTL_MS = 60_000;
+const RETRY_AFTER_FAILURE_MS = 10_000;
 
 let cachedMap: RedirectMap | null = null;
 let cachedAt = 0;
@@ -72,7 +73,8 @@ let inflightPromise: Promise<RedirectMap> | null = null;
  * Same-origin fetches from middleware deadlock Next.js dev (e.g. Bun + Turbopack).
  *
  * Results are cached in-memory for {@link REDIRECT_MAP_TTL_MS} to avoid an
- * uncached cross-network round-trip on every request. The `next.revalidate`
+ * uncached cross-network round-trip on every request. A failed refresh keeps
+ * the last good map rather than throwing. The `next.revalidate`
  * hint is also passed so Vercel's Edge Data Cache can layer additional caching.
  */
 export async function fetchRedirectMapFromSanityCdn(): Promise<RedirectMap> {
@@ -95,6 +97,14 @@ export async function fetchRedirectMapFromSanityCdn(): Promise<RedirectMap> {
 			const data = (await res.json()) as { result: RedirectEntry[] | null };
 			cachedMap = entriesToRedirectMap(data.result);
 			cachedAt = Date.now();
+			return cachedMap;
+		} catch (error) {
+			// Gone entries carry privacy takedowns, so a failed refresh keeps serving
+			// the last good rules instead of letting removed pages load again. Only a
+			// cold start with nothing cached throws. Retry in a few seconds, not on
+			// every request.
+			if (!cachedMap) throw error;
+			cachedAt = Date.now() - REDIRECT_MAP_TTL_MS + RETRY_AFTER_FAILURE_MS;
 			return cachedMap;
 		} finally {
 			inflightPromise = null;

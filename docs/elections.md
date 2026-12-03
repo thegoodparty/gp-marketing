@@ -560,8 +560,9 @@ requested" page and no redirect), add an entry in Studio's Redirects with
 "Remove Page (410 Gone)" on. `src/middleware.ts` answers it with a 410 before the
 route runs, for every `/people/*-<id8>` slug with the same id
 (`findRedirectRule` in `src/lib/redirect-map.ts`). It does not replace the
-admin-console takedown: if the Sanity read fails, middleware carries on without
-CMS rules and the route serves whatever gp-api says, so keep both in place.
+admin-console takedown. A failed refresh keeps the last good rules, but a cold
+instance that cannot read Sanity at all carries on without CMS rules and the
+route serves whatever gp-api says, so keep both in place.
 
 Note this suppresses only what *we* publish. The image itself is usually hosted
 by BallotReady and stays live at its own URL, so a genuine takedown request also

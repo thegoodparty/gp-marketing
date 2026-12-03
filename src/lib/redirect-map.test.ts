@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'bun:test';
-import { entriesToRedirectMap, findRedirectRule } from './redirect-map';
+import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
+import { entriesToRedirectMap, fetchRedirectMapFromSanityCdn, findRedirectRule } from './redirect-map';
 
 describe('entriesToRedirectMap', () => {
 	it('keeps redirects and reads a missing permanent flag as temporary', () => {
@@ -59,5 +59,54 @@ describe('findRedirectRule', () => {
 		expect(findRedirectRule(map, '/people/jane-doe-1a2b3c4d/extra')).toBeUndefined();
 		expect(findRedirectRule(map, '/jane-doe-1a2b3c4d')).toBeUndefined();
 		expect(findRedirectRule(map, '/old-page-2')).toBeUndefined();
+	});
+});
+
+describe('fetchRedirectMapFromSanityCdn', () => {
+	const realFetch = globalThis.fetch;
+	const realNow = Date.now;
+	let now = 1_000_000;
+	let calls = 0;
+	let respond: () => Response = () => new Response('', { status: 500 });
+
+	beforeAll(() => {
+		Date.now = () => now;
+		globalThis.fetch = (async () => {
+			calls++;
+			return respond();
+		}) as unknown as typeof fetch;
+	});
+
+	afterAll(() => {
+		Date.now = realNow;
+		globalThis.fetch = realFetch;
+	});
+
+	const goneEntry = { field_fromUrl: '/people/jane-doe-1a2b3c4d', field_redirectGone: true };
+
+	it('throws on a cold start with nothing cached', async () => {
+		await expect(fetchRedirectMapFromSanityCdn()).rejects.toThrow('Sanity CDN responded 500');
+	});
+
+	it('keeps serving the last good rules when a later refresh fails, and backs off before retrying', async () => {
+		respond = () => Response.json({ result: [goneEntry] });
+		expect(await fetchRedirectMapFromSanityCdn()).toEqual({ '/people/jane-doe-1a2b3c4d': { gone: true } });
+
+		respond = () => new Response('', { status: 503 });
+		now += 61_000;
+		calls = 0;
+		expect(await fetchRedirectMapFromSanityCdn()).toEqual({ '/people/jane-doe-1a2b3c4d': { gone: true } });
+		expect(calls).toBe(1);
+
+		now += 5_000;
+		expect(await fetchRedirectMapFromSanityCdn()).toEqual({ '/people/jane-doe-1a2b3c4d': { gone: true } });
+		expect(calls).toBe(1);
+
+		respond = () => {
+			throw new Error('network down');
+		};
+		now += 6_000;
+		expect(await fetchRedirectMapFromSanityCdn()).toEqual({ '/people/jane-doe-1a2b3c4d': { gone: true } });
+		expect(calls).toBe(2);
 	});
 });

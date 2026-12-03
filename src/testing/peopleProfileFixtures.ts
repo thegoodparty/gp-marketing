@@ -418,11 +418,12 @@ export function viewForFixture(fixture: StateFixture): PersonProfileView {
 
 // ----- fetch mock ------------------------------------------------------------
 
-type MockResponse = { ok: boolean; status: number; json(): Promise<unknown> };
+type MockResponse = { ok: boolean; status: number; headers: Headers; json(): Promise<unknown> };
 
 const jsonResponse = (data: unknown, status = 200): MockResponse => ({
 	ok: status >= 200 && status < 300,
 	status,
+	headers: new Headers(),
 	json: async () => data,
 });
 

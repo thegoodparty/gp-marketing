@@ -48,6 +48,7 @@ describe('findRedirectRule', () => {
 	it('covers every name spelling of a removed profile, since the route resolves on the id alone', () => {
 		expect(findRedirectRule(map, '/people/jane-q-doe-1a2b3c4d')).toEqual({ gone: true });
 		expect(findRedirectRule(map, '/people/x-1A2B3C4D')).toEqual({ gone: true });
+		expect(findRedirectRule(map, '/people/1a2b3c4d')).toEqual({ gone: true });
 	});
 
 	it('does not stretch an ordinary redirect to other spellings', () => {

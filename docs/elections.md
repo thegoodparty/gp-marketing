@@ -46,6 +46,11 @@ backoff, returns `null` on 404 or any non-500 error, and caches most responses w
 `{ next: { revalidate: 3600 } }` (one hour). Pages themselves also set
 `revalidate = 3600`.
 
+A 429, or a 503 with `Retry-After`, is not retried. That is how gp-api
+sheds machine reads when its election-database budget is full, and re-asking
+within 1.5 seconds triples the load it just refused (2026-12-01, ENG-11826). The
+read returns `null` and the render goes without it.
+
 ### What a cold render costs, and the rules that keep it parallel
 
 Every programmatic page is ISR: the first visitor in an hour pays for a full render

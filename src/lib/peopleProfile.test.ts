@@ -5,6 +5,7 @@ import {
 	buildBreadcrumbTrail,
 	buildNearbyOfficialCards,
 	buildOtherCandidateCards,
+	candidateAvatarUrl,
 	districtTag,
 	composeView,
 	deriveElectionsIndexTier,
@@ -20,6 +21,37 @@ import { buildElectionPositionHrefFromRaceSlug } from './electionsHelpers';
 import { classifyParty, isMajorParty, orderPartyNames } from './party';
 
 const PID = '11111111-1111-1111-1111-111111111111';
+
+const VENDOR_PHOTO = 'https://assets.civicengine.com/uploads/candidate/headshot/693945/693945.jpg';
+const CLAIMED_PHOTO = 'https://cdn.example.com/own-photo.jpg';
+
+describe('candidateAvatarUrl', () => {
+	test('serves the vendor photo when nobody asked for a takedown', () => {
+		expect(candidateAvatarUrl(PID, VENDOR_PHOTO, null, new Set<string>())).toBe(VENDOR_PHOTO);
+	});
+
+	test('prefers the claimed avatar over the vendor photo', () => {
+		expect(candidateAvatarUrl(PID, VENDOR_PHOTO, CLAIMED_PHOTO, new Set<string>())).toBe(CLAIMED_PHOTO);
+	});
+
+	test('drops the photo of a removed person, claimed avatar included', () => {
+		const removed = new Set([PID]);
+		expect(candidateAvatarUrl(PID, VENDOR_PHOTO, null, removed)).toBeNull();
+		expect(candidateAvatarUrl(PID, VENDOR_PHOTO, CLAIMED_PHOTO, removed)).toBeNull();
+	});
+
+	test('drops every photo when the removals feed is unreadable', () => {
+		expect(candidateAvatarUrl(PID, VENDOR_PHOTO, null, null)).toBeNull();
+	});
+
+	test('matches the removal set case-insensitively', () => {
+		expect(candidateAvatarUrl(PID.toUpperCase(), VENDOR_PHOTO, null, new Set([PID]))).toBeNull();
+	});
+
+	test('has no photo to place when the feeds carry none', () => {
+		expect(candidateAvatarUrl(PID, null, undefined, new Set<string>())).toBeNull();
+	});
+});
 const NO_REMOVALS: ReadonlySet<string> = new Set();
 
 function makeOffice(o: Partial<PersonOfficeHolder> = {}): PersonOfficeHolder {

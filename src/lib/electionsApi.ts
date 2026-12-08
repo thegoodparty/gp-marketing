@@ -163,6 +163,13 @@ async function fetchJson<T>(url: string, options?: RequestInit): Promise<T | nul
 					console.error(`[electionsApi] ${err.status} ${url}`);
 					return null;
 				}
+				// gp-api sheds machine reads when the election-db budget is full and
+				// says so with Retry-After. Re-asking within 1.5s triples the load it
+				// just refused (2026-12-01, ENG-11826), so this render goes without.
+				if (err instanceof ElectionApiError && err.shed) {
+					console.error(`[electionsApi] ${err.status} shed, not retrying ${url}`);
+					return null;
+				}
 				console.error(`[electionsApi] attempt ${attempt + 1}`, err);
 			}
 			if (attempt < FETCH_JSON_MAX_RETRIES) {
@@ -185,7 +192,7 @@ async function fetchJson<T>(url: string, options?: RequestInit): Promise<T | nul
 				console.error(`[electionsApi] gp-api auth failure ${res.status} ${url}; our token (GP_API_SERVICE_TOKEN or Vercel OIDC) is missing, expired, or rejected.`);
 				return null;
 			}
-			if (res.status < 500) {
+			if (res.status < 500 || (res.status === 503 && res.headers.has('retry-after'))) {
 				console.error(`[electionsApi] ${res.status} ${url}`);
 				return null;
 			}
@@ -708,7 +715,7 @@ export async function getVoterDensityForDistrict(personId: string): Promise<Vote
 			} else if (err.status === 401 || err.status === 403) {
 				console.error(`[electionsApi] gp-api auth failure ${err.status} ${url}; our token (GP_API_SERVICE_TOKEN or Vercel OIDC) is missing, expired, or rejected.`);
 				return null;
-			} else if (err.status < 500) {
+			} else if (err.status < 500 || err.shed) {
 				console.error(`[electionsApi] ${err.status} ${url}`);
 				return null;
 			} else {
@@ -779,7 +786,7 @@ export async function getPublicPersonProfileStatus(personId: string): Promise<Pu
 					`[electionsApi] gp-api auth failure ${err.status} ${url}; our token (GP_API_SERVICE_TOKEN or Vercel OIDC) is missing, expired, or rejected. Rendering the page as removed (noindex) until auth is fixed.`,
 				);
 				return { status: 'removed' };
-			} else if (err.status < 500) {
+			} else if (err.status < 500 || err.shed) {
 				console.error(`[electionsApi] ${err.status} ${url}`);
 				return { status: 'absent' };
 			} else {

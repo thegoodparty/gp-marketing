@@ -22,10 +22,14 @@ export type ElectionApiJsonResult = {
 export class ElectionApiError extends Error {
 	public readonly status: number;
 
-	public constructor(status: number, url: string) {
+	/** True when gp-api refused the read on purpose (429, or 503 with Retry-After). */
+	public readonly shed: boolean;
+
+	public constructor(status: number, url: string, retryAfter?: string | null) {
 		super(`election-api ${status} ${url}`);
 		this.name = 'ElectionApiError';
 		this.status = status;
+		this.shed = status === 429 || (status === 503 && Boolean(retryAfter));
 	}
 }
 
@@ -59,7 +63,7 @@ export async function fetchElectionApiJsonCached(
 		// through this same cached entry, run() would never re-execute. One transient
 		// 5xx would blank the field site-wide until the window elapsed. 404 is the
 		// exception: it is a real, stable answer worth caching.
-		if (!res.ok) throw new ElectionApiError(res.status, url);
+		if (!res.ok) throw new ElectionApiError(res.status, url, res.headers.get('retry-after'));
 		return { status: res.status, ok: true, json: await res.json() };
 	};
 
@@ -92,7 +96,7 @@ export const fetchGpApiJsonCached = async (url: string, cache: { revalidate: num
 	const authHeaders = await gpApiAuthHeaders();
 	const run = async (): Promise<unknown> => {
 		const res = await fetch(url, { headers: authHeaders, cache: 'no-store' });
-		if (res.status !== 200) throw new ElectionApiError(res.status, url);
+		if (res.status !== 200) throw new ElectionApiError(res.status, url, res.headers.get('retry-after'));
 		return res.json();
 	};
 

@@ -1843,3 +1843,45 @@ describe('getCountyElectionDistricts', () => {
 		expect(result.map(r => r.districtData.Races?.map(race => race.slug))).toEqual([['ms/alcorn-county/district-1/local-school-board']]);
 	});
 });
+
+/**
+ * gp-api sheds machine reads with 503 and Retry-After when the election-db
+ * budget is full. On 2026-12-01 every refused render re-asked twice, tripling
+ * the load gp-api had just refused (ENG-11826).
+ */
+describe('a shed read is not retried', () => {
+	const busy = () => new Response('{"message":"Election data is busy"}', { status: 503, headers: { 'retry-after': '10' } });
+
+	test('an election read answered 503 with Retry-After asks once', async () => {
+		let calls = 0;
+		globalThis.fetch = (async () => {
+			calls++;
+			return busy();
+		}) as unknown as typeof fetch;
+
+		expect(await getRaceBySlug('ca/state-representative', false, { isPrimary: false })).toBeNull();
+		expect(calls).toBe(1);
+	});
+
+	test('voter density answered 503 with Retry-After asks once', async () => {
+		let calls = 0;
+		globalThis.fetch = (async () => {
+			calls++;
+			return busy();
+		}) as unknown as typeof fetch;
+
+		expect(await getVoterDensityForDistrict('cccccccc-0000-4000-8000-000000000001')).toBeNull();
+		expect(calls).toBe(1);
+	});
+
+	test('a 503 without Retry-After is still retried', async () => {
+		let calls = 0;
+		globalThis.fetch = (async () => {
+			calls++;
+			return new Response('down', { status: 503 });
+		}) as unknown as typeof fetch;
+
+		expect(await getVoterDensityForDistrict('cccccccc-0000-4000-8000-000000000002')).toBeNull();
+		expect(calls).toBe(3);
+	});
+});

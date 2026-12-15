@@ -19,13 +19,12 @@ import {
 } from '~/lib/electionsHelpers';
 import {
 	buildBreadcrumbSchema,
-	buildFAQSchema,
 	buildGovernmentOrganizationSchema,
 	buildSchemaGraph,
 	buildWebPageSchema,
 } from '~/lib/schema';
 import { resolveHowToRunGuide } from '~/lib/howToRunGuide';
-import { resolvePositionHeroState, type PositionHeroState } from '~/lib/positionHeroState';
+import { daysUntil, resolvePositionHeroState, type PositionHeroState } from '~/lib/positionHeroState';
 import { toAbsoluteUrl } from '~/lib/url';
 import { POSITION_PAGE_FAQ } from '~/constants/positionPageStaticSections';
 
@@ -169,12 +168,15 @@ export function buildPositionElectionTypes(race: RaceDetail): ElectionsPositionE
 	return items.length > 0 ? items : undefined;
 }
 
-export function buildPositionFilingAttributes(ctx: Pick<PositionPageContext, 'race' | 'filingDate'>): ElectionsPositionAttribute[] {
+export function buildPositionFilingAttributes(ctx: Pick<PositionPageContext, 'race' | 'filingDate' | 'now'>): ElectionsPositionAttribute[] {
 	const race = ctx.race;
 	const items: ElectionsPositionAttribute[] = [];
 	if (!race) return items;
+	// Same rule as the hero: once the election on record has passed, its filing dates are last cycle's.
+	const daysToElection = daysUntil(race.electionDate, ctx.now);
+	const electionPassed = daysToElection !== null && daysToElection < 0;
 	if (race.filingRequirements) items.push({ label: 'Filing requirements', value: race.filingRequirements });
-	if (race.filingDateStart || race.filingDateEnd) items.push({ label: 'Filing period', value: ctx.filingDate });
+	if ((race.filingDateStart || race.filingDateEnd) && !electionPassed) items.push({ label: 'Filing period', value: ctx.filingDate });
 	if (race.paperworkInstructions) items.push({ label: 'Paperwork instructions', value: race.paperworkInstructions });
 	if (race.filingOfficeAddress) items.push({ label: 'Where to file', value: race.filingOfficeAddress });
 	if (race.filingPhoneNumber) items.push({ label: 'Filing phone', value: race.filingPhoneNumber });
@@ -299,11 +301,7 @@ export function buildPositionPageSchemas(ctx: PositionPageContext) {
 				})
 			: undefined;
 	const breadcrumbSchema = buildBreadcrumbSchema(ctx.breadcrumbs, toAbsoluteUrl);
-	const faqItems = race
-		? buildDynamicFAQItems(race, ctx.officeName, ctx.stateName)
-		: POSITION_PAGE_FAQ.items.map(item => ({ title: item.title, copy: item.copy }));
-	const faqSchema = buildFAQSchema(faqItems);
-	return { positionPageSchema, breadcrumbSchema, faqSchema };
+	return { positionPageSchema, breadcrumbSchema };
 }
 
 export type ElectionsIndexPageContext = {

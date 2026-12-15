@@ -48,7 +48,7 @@ export async function renderElectionsPositionPage(input: PositionTemplateContext
 		},
 		sectionOverrides: buildPositionSectionOverrides({ ...ctx, nearbyOffices, guideTitle }),
 		tokens: buildPositionTokens(ctx),
-		schemas: [schemas.positionPageSchema, schemas.breadcrumbSchema, schemas.faqSchema],
+		schemas: [schemas.positionPageSchema, schemas.breadcrumbSchema],
 	});
 }
 

@@ -3,6 +3,7 @@ import { describe, expect, test } from 'bun:test';
 import {
 	buildPositionSeatFilter,
 	buildElectionsIndexSectionOverrides,
+	buildPositionPageSchemas,
 	buildPositionSectionOverrides,
 	buildPositionTokens,
 } from '~/lib/electionsTemplateHelpers';
@@ -91,6 +92,7 @@ describe('buildPositionSectionOverrides content block', () => {
 			...positionOverrideCtx,
 			race,
 			filingDate: 'May 19, 2026 - June 2, 2026',
+			now: new Date(2026, 4, 1),
 		}).component_electionsPositionContentBlock;
 
 		expect(block?.about?.description).toBe(race.positionDescription);
@@ -112,6 +114,38 @@ describe('buildPositionSectionOverrides content block', () => {
 			{ label: 'Filing period', value: 'May 19, 2026 - June 2, 2026' },
 			{ label: 'Where to file', value: race.filingOfficeAddress },
 		]);
+	});
+
+	test('drops the filing period once the election on record has passed, keeping where to file', () => {
+		const block = buildPositionSectionOverrides({
+			...positionOverrideCtx,
+			race,
+			filingDate: 'May 19, 2026 - June 2, 2026',
+			now: new Date(2026, 10, 5, 12),
+		}).component_electionsPositionContentBlock;
+
+		expect(block?.howToRun?.filing).toEqual([
+			{ label: 'Filing requirements', value: race.filingRequirements },
+			{ label: 'Where to file', value: race.filingOfficeAddress },
+		]);
+	});
+
+	test('keeps the filing period through election day', () => {
+		const block = buildPositionSectionOverrides({
+			...positionOverrideCtx,
+			race,
+			filingDate: 'May 19, 2026 - June 2, 2026',
+			now: new Date(2026, 10, 3, 18),
+		}).component_electionsPositionContentBlock;
+
+		expect(block?.howToRun?.filing?.map(item => item.label)).toContain('Filing period');
+	});
+
+	test('emits no FAQ markup, since the position template has no FAQ', () => {
+		const schemas = buildPositionPageSchemas({ ...positionOverrideCtx, race });
+
+		expect(Object.keys(schemas).sort()).toEqual(['breadcrumbSchema', 'positionPageSchema']);
+		expect(JSON.stringify(schemas)).not.toContain('FAQPage');
 	});
 
 	test('leaves candidates and officeholders undefined when the route could not read them', () => {

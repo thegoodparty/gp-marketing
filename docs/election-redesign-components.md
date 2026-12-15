@@ -1148,6 +1148,19 @@ its own when a page has no data for it. That is how it is built. Things that cam
   hide without eligibility or filing data, the explore card hides without a location page to link
   and the share card without a page URL. The "On this page" links name only sections that
   rendered. `src/ui/electionsPositionContentBlock.test.tsx` pins each rule.
+- **Last cycle's filing period hides, like the hero's.** When the race on record has already
+  had its election (between cycles, before the next race reaches BallotReady), the hero says "Last
+  election" and drops the filing dates. The How to run "Filing period" row follows the same rule
+  in `buildPositionFilingAttributes`; where to file, requirements, paperwork and phone stay, since
+  they rarely change between cycles. A December 2026 sample of 2,000 live pages found about 14%
+  had been printing a past filing period such as "November 11, 2024 - November 18, 2024".
+- **No FAQ, so no FAQ markup.** The redesign dropped the FAQ block from the position template.
+  `buildPositionPageSchemas` used to keep emitting a `FAQPage` JSON-LD built from the race anyway,
+  which Google treats as markup that does not match the page; it now emits only the position and
+  breadcrumb schemas. The live Position template (`globalTemplate_position`) has no FAQ block as of
+  2026-12-15. If one is put back, revisit this: `FAQBlockSection` builds its markup from the block's
+  Studio FAQ collection, not from the race-built items `buildPositionSectionOverrides` still passes
+  to `component_faqBlock`, so those items would show with no markup.
 - **Every sentence is editable in Studio and has a default in code.** The block is on the live
   Position template with none of the new fields filled, so `POSITION_CONTENT_DEFAULTS` in the
   schema file is what every page shows until an editor changes a field. The branded CTA carries

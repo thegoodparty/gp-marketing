@@ -32,6 +32,14 @@ describe('DemoRequestBlockSection', () => {
 		expect(html).toContain('What office are you running for?');
 	});
 
+	test('renders the one-step call form when the mode is callRequest', () => {
+		const html = renderToStaticMarkup(<DemoRequestBlockSection {...{ ...section, field_mode: 'callRequest' }} />);
+
+		expect(html).toContain('Request a call');
+		expect(html).toContain('Where is your campaign today?');
+		expect(html).not.toContain('Where are you running?');
+	});
+
 	test('does not expose a calendar link before the qualifier has answered', () => {
 		const html = renderToStaticMarkup(<DemoRequestBlockSection {...section} />);
 

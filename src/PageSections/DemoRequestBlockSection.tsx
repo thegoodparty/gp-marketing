@@ -14,6 +14,7 @@ export function DemoRequestBlockSection(section: Extract<Sections, { _type: 'com
 					copy: point.field_copy ?? '',
 				}))}
 				backgroundColor={section.field_backgroundVariant ? stegaClean(section.field_backgroundVariant) : undefined}
+				mode={stegaClean(section.field_mode) === 'callRequest' ? 'callRequest' : 'qualify'}
 			/>
 		</section>
 	);

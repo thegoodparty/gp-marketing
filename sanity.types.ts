@@ -1602,6 +1602,7 @@ export type Component_electionsNearYouBlock = {
 
 export type Component_demoRequestBlock = {
 	_type: 'component_demoRequestBlock';
+	field_mode?: 'qualify' | 'callRequest';
 	field_heading?: string;
 	field_body?: string;
 	field_talkingPoints?: Array<{
@@ -10994,6 +10995,7 @@ export type GoodpartyOrg_homeQueryResult = {
 			| {
 					_key: string;
 					_type: 'component_demoRequestBlock';
+					field_mode?: 'callRequest' | 'qualify';
 					field_heading?: string;
 					field_body?: string;
 					field_talkingPoints?: Array<{
@@ -35715,6 +35717,7 @@ export type Experiment_variantsByExperimentIdQueryResult = Array<{
 			| {
 					_key: string;
 					_type: 'component_demoRequestBlock';
+					field_mode?: 'callRequest' | 'qualify';
 					field_heading?: string;
 					field_body?: string;
 					field_talkingPoints?: Array<{
@@ -60437,6 +60440,7 @@ export type ActiveVariantsByPageIdQueryResult = Array<{
 			| {
 					_key: string;
 					_type: 'component_demoRequestBlock';
+					field_mode?: 'callRequest' | 'qualify';
 					field_heading?: string;
 					field_body?: string;
 					field_talkingPoints?: Array<{
@@ -85158,6 +85162,7 @@ export type ActiveVariantsByExperimentIdQueryResult = Array<{
 			| {
 					_key: string;
 					_type: 'component_demoRequestBlock';
+					field_mode?: 'callRequest' | 'qualify';
 					field_heading?: string;
 					field_body?: string;
 					field_talkingPoints?: Array<{
@@ -109882,6 +109887,7 @@ export type GoodpartyOrg_allArticlesQueryResult = {
 			| {
 					_key: string;
 					_type: 'component_demoRequestBlock';
+					field_mode?: 'callRequest' | 'qualify';
 					field_heading?: string;
 					field_body?: string;
 					field_talkingPoints?: Array<{
@@ -134644,6 +134650,7 @@ export type CategoriesQueryResult = {
 			| {
 					_key: string;
 					_type: 'component_demoRequestBlock';
+					field_mode?: 'callRequest' | 'qualify';
 					field_heading?: string;
 					field_body?: string;
 					field_talkingPoints?: Array<{
@@ -159434,6 +159441,7 @@ export type TopicsQueryResult = {
 			| {
 					_key: string;
 					_type: 'component_demoRequestBlock';
+					field_mode?: 'callRequest' | 'qualify';
 					field_heading?: string;
 					field_body?: string;
 					field_talkingPoints?: Array<{
@@ -186284,6 +186292,7 @@ export type GoodpartyOrg_contactQueryResult = {
 			| {
 					_key: string;
 					_type: 'component_demoRequestBlock';
+					field_mode?: 'callRequest' | 'qualify';
 					field_heading?: string;
 					field_body?: string;
 					field_talkingPoints?: Array<{
@@ -211011,6 +211020,7 @@ export type GoodpartyOrg_landingPagesAndPolicyQueryResult =
 					| {
 							_key: string;
 							_type: 'component_demoRequestBlock';
+							field_mode?: 'callRequest' | 'qualify';
 							field_heading?: string;
 							field_body?: string;
 							field_talkingPoints?: Array<{
@@ -235749,6 +235759,7 @@ export type GoodpartyOrg_electionsQueryResult = {
 			| {
 					_key: string;
 					_type: 'component_demoRequestBlock';
+					field_mode?: 'callRequest' | 'qualify';
 					field_heading?: string;
 					field_body?: string;
 					field_talkingPoints?: Array<{
@@ -260475,6 +260486,7 @@ export type GoodpartyOrg_candidatesQueryResult = {
 			| {
 					_key: string;
 					_type: 'component_demoRequestBlock';
+					field_mode?: 'callRequest' | 'qualify';
 					field_heading?: string;
 					field_body?: string;
 					field_talkingPoints?: Array<{
@@ -285201,6 +285213,7 @@ export type GoodpartyOrg_profileQueryResult = {
 			| {
 					_key: string;
 					_type: 'component_demoRequestBlock';
+					field_mode?: 'callRequest' | 'qualify';
 					field_heading?: string;
 					field_body?: string;
 					field_talkingPoints?: Array<{
@@ -309927,6 +309940,7 @@ export type GoodpartyOrg_allComponentsQueryResult = {
 			| {
 					_key: string;
 					_type: 'component_demoRequestBlock';
+					field_mode?: 'callRequest' | 'qualify';
 					field_heading?: string;
 					field_body?: string;
 					field_talkingPoints?: Array<{
@@ -340882,6 +340896,7 @@ export type GlobalElectionTemplateQueryResult = {
 			| {
 					_key: string;
 					_type: 'component_demoRequestBlock';
+					field_mode?: 'callRequest' | 'qualify';
 					field_heading?: string;
 					field_body?: string;
 					field_talkingPoints?: Array<{
@@ -365634,6 +365649,7 @@ export type CustomElectionTemplateByIdQueryResult = {
 			| {
 					_key: string;
 					_type: 'component_demoRequestBlock';
+					field_mode?: 'callRequest' | 'qualify';
 					field_heading?: string;
 					field_body?: string;
 					field_talkingPoints?: Array<{

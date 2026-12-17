@@ -16,6 +16,7 @@ import { Text } from './Text.tsx';
 const API_ENDPOINT = '/api/demo-request';
 const DEFAULT_TOUR_URL = '/product-tour';
 const MIN_CHECKING_MS = 1800;
+const MIN_SENDING_MS = 600;
 // HubSpot's visitor cookie. The qualifier forwards it with the Forms API submission so the
 // request is logged on the contact as a form fill with the visitor's original source intact.
 const HUBSPOT_COOKIE = 'hubspotutk';
@@ -66,6 +67,14 @@ const STAGES = [
 	{ value: 'filed', label: 'I have filed papers to run' },
 	{ value: 'ballot', label: 'I am on the ballot' },
 	{ value: 'office', label: 'I am in office now' },
+];
+
+// Request-a-call mode. Values are what the service maps to HubSpot; labels are the candidate's words.
+const CALL_STAGES = [
+	{ value: 'thinking', label: "I'm thinking about running" },
+	{ value: 'planning', label: "I'm planning to run" },
+	{ value: 'filed', label: "I'm currently filed to run" },
+	{ value: 'office', label: "I'm currently in office" },
 ];
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -119,12 +128,14 @@ export type DemoRequestBlockProps = {
 	body?: string;
 	talkingPoints?: DemoRequestTalkingPoint[];
 	backgroundColor?: 'cream' | 'midnight';
+	/** qualify: three steps, then calendar or tour. callRequest: one step, sales calls back. */
+	mode?: 'qualify' | 'callRequest';
 };
 
-type Step = 'race' | 'goals' | 'contact' | 'checking' | 'result';
+type Step = 'race' | 'goals' | 'contact' | 'call' | 'checking' | 'result';
 
 type QualifyResponse = {
-	outcome?: 'pass' | 'tour';
+	outcome?: 'pass' | 'tour' | 'call';
 	first_name?: string;
 	city?: string;
 	calendar_url?: string;
@@ -185,7 +196,9 @@ function isQualifyResponse(data: unknown): data is QualifyResponse {
 
 export function DemoRequestBlock(props: DemoRequestBlockProps) {
 	const id = useId();
-	const [step, setStep] = useState<Step>('race');
+	const isCallRequest = props.mode === 'callRequest';
+	const mode = isCallRequest ? 'callRequest' : 'qualify';
+	const [step, setStep] = useState<Step>(isCallRequest ? 'call' : 'race');
 	const [answers, setAnswers] = useState<Answers>(EMPTY_ANSWERS);
 	const [stepError, setStepError] = useState<string | null>(null);
 	const [result, setResult] = useState<QualifyResponse | null>(null);
@@ -196,8 +209,8 @@ export function DemoRequestBlock(props: DemoRequestBlockProps) {
 	const stepIndex = step === 'race' ? 1 : step === 'goals' ? 2 : 3;
 
 	useEffect(() => {
-		track('Demo Request Viewed');
-	}, []);
+		track('Demo Request Viewed', { mode });
+	}, [mode]);
 
 	useEffect(() => {
 		if (step !== 'result' || result?.outcome !== 'tour') return;
@@ -257,22 +270,79 @@ export function DemoRequestBlock(props: DemoRequestBlockProps) {
 		}
 		if (submittingRef.current) return;
 		submittingRef.current = true;
-		track('Demo Request Submitted', { stage: answers.stage, office: answers.office });
+		track('Demo Request Submitted', { mode, stage: answers.stage, office: answers.office });
 		goTo('checking');
 
+		send(
+			{
+				city: answers.city,
+				state: answers.state,
+				office: answers.office,
+				office_other: answers.officeOther,
+				goals: answers.goals,
+				stage: answers.stage,
+				first_name: answers.firstName,
+				last_name: answers.lastName,
+				email: answers.email,
+				phone: answers.phone,
+				sms_consent: answers.smsConsent,
+			},
+			['pass', 'tour'],
+			'contact',
+			MIN_CHECKING_MS,
+		);
+	};
+
+	const submitCall = (e: React.FormEvent) => {
+		e.preventDefault();
+		const phoneDigits = answers.phone.replace(/\D/g, '');
+		const officeOk = answers.office && (answers.office !== 'other' || answers.officeOther.trim());
+		if (
+			!answers.firstName.trim() ||
+			!answers.lastName.trim() ||
+			!EMAIL_PATTERN.test(answers.email.trim()) ||
+			phoneDigits.length < 10 ||
+			!officeOk ||
+			!answers.city.trim() ||
+			!answers.state ||
+			!answers.stage
+		) {
+			setStepError('Please fill in every field so we know who to call and what to talk about.');
+			return;
+		}
+		if (submittingRef.current) return;
+		submittingRef.current = true;
+		track('Demo Request Submitted', { mode, stage: answers.stage, office: answers.office });
+		goTo('checking');
+
+		send(
+			{
+				mode: 'call_request',
+				city: answers.city,
+				state: answers.state,
+				office: answers.office,
+				office_other: answers.officeOther,
+				stage: answers.stage,
+				first_name: answers.firstName,
+				last_name: answers.lastName,
+				email: answers.email,
+				phone: answers.phone,
+			},
+			['call'],
+			'call',
+			MIN_SENDING_MS,
+		);
+	};
+
+	const send = (
+		fields: Record<string, unknown>,
+		accepted: NonNullable<QualifyResponse['outcome']>[],
+		retryStep: Step,
+		minWaitMs: number,
+	) => {
 		const started = Date.now();
 		const body = {
-			city: answers.city,
-			state: answers.state,
-			office: answers.office,
-			office_other: answers.officeOther,
-			goals: answers.goals,
-			stage: answers.stage,
-			first_name: answers.firstName,
-			last_name: answers.lastName,
-			email: answers.email,
-			phone: answers.phone,
-			sms_consent: answers.smsConsent,
+			...fields,
 			source_url: typeof window !== 'undefined' ? window.location.href : '',
 			page_name: typeof document !== 'undefined' ? document.title : '',
 			hutk: readHubSpotCookie(),
@@ -281,7 +351,7 @@ export function DemoRequestBlock(props: DemoRequestBlockProps) {
 		fetch(API_ENDPOINT, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
 			.then(async response => {
 				const data: unknown = await response.json().catch(() => null);
-				if (!response.ok || !isQualifyResponse(data) || (data.outcome !== 'pass' && data.outcome !== 'tour')) {
+				if (!response.ok || !isQualifyResponse(data) || !data.outcome || !accepted.includes(data.outcome)) {
 					// Only a message the qualifier wrote for the candidate (a 400 validation reply) is shown
 					// verbatim; anything else falls back to the generic copy below.
 					const apiMessage = response.status === 400 && isQualifyResponse(data) && data.error ? data.error : null;
@@ -290,9 +360,9 @@ export function DemoRequestBlock(props: DemoRequestBlockProps) {
 				return data;
 			})
 			.then(data => {
-				const wait = Math.max(0, MIN_CHECKING_MS - (Date.now() - started));
+				const wait = Math.max(0, minWaitMs - (Date.now() - started));
 				window.setTimeout(() => {
-					track('Demo Request Qualified', { outcome: data.outcome });
+					track('Demo Request Qualified', { mode, outcome: data.outcome });
 					setResult(data);
 					goTo('result');
 					submittingRef.current = false;
@@ -301,7 +371,7 @@ export function DemoRequestBlock(props: DemoRequestBlockProps) {
 			.catch((error: unknown) => {
 				submittingRef.current = false;
 				const message = error instanceof QualifyError ? error.apiMessage : null;
-				setStep('contact');
+				setStep(retryStep);
 				setStepError(message ?? 'Something went wrong on our end. Please try again in a moment.');
 			});
 	};
@@ -369,7 +439,7 @@ export function DemoRequestBlock(props: DemoRequestBlockProps) {
 					</div>
 
 					<div ref={cardRef} className={card()}>
-						{step !== 'result' && (
+						{step !== 'result' && !isCallRequest && (
 							<div className={progress()} aria-hidden='true'>
 								{[1, 2, 3].map(n => (
 									<span key={n} className={n <= stepIndex ? progressBarOn() : progressBar()} />
@@ -580,8 +650,141 @@ export function DemoRequestBlock(props: DemoRequestBlockProps) {
 									</Button>
 								</div>
 								<Text styleType='caption' className='text-neutral-600'>
-									By submitting you agree to our terms and privacy policy. We only work with candidates running independent of the two
-									major parties and big money.
+									By submitting you agree to our terms and privacy policy. We only work with candidates running independent of the two major
+									parties and big money.
+								</Text>
+							</form>
+						)}
+
+						{step === 'call' && (
+							<form onSubmit={submitCall} noValidate className={fields()}>
+								<Text as='h3' styleType='heading-sm'>
+									Request a call
+								</Text>
+								<div className={row()}>
+									<TextInput
+										label='First name'
+										name='first_name'
+										autoComplete='given-name'
+										value={answers.firstName}
+										onChange={e => update('firstName', e.target.value)}
+									/>
+									<TextInput
+										label='Last name'
+										name='last_name'
+										autoComplete='family-name'
+										value={answers.lastName}
+										onChange={e => update('lastName', e.target.value)}
+									/>
+								</div>
+								<div className={row()}>
+									<TextInput
+										label='Email'
+										name='email'
+										type='email'
+										autoComplete='email'
+										inputMode='email'
+										placeholder='you@example.com'
+										value={answers.email}
+										onChange={e => update('email', e.target.value)}
+									/>
+									<TextInput
+										label='Phone number'
+										name='phone'
+										type='tel'
+										autoComplete='tel'
+										inputMode='tel'
+										placeholder='(555) 555-5555'
+										value={answers.phone}
+										onChange={e => update('phone', e.target.value)}
+									/>
+								</div>
+								<div className='flex flex-col gap-1.5'>
+									<label htmlFor={`${id}-call-office`} className={label()}>
+										What office are you running for?
+									</label>
+									<select
+										id={`${id}-call-office`}
+										name='office'
+										className={select()}
+										value={answers.office}
+										onChange={e => update('office', e.target.value)}
+									>
+										<option value=''>Select</option>
+										{OFFICES.map(o => (
+											<option key={o.value} value={o.value}>
+												{o.label}
+											</option>
+										))}
+									</select>
+								</div>
+								{answers.office === 'other' && (
+									<TextInput
+										label='Tell us the office'
+										name='office_other'
+										placeholder='e.g. Township trustee, Village board'
+										value={answers.officeOther}
+										onChange={e => update('officeOther', e.target.value)}
+									/>
+								)}
+								<div className={row()}>
+									<TextInput
+										label='City or town'
+										name='city'
+										autoComplete='address-level2'
+										placeholder='e.g. Traverse City'
+										value={answers.city}
+										onChange={e => update('city', e.target.value)}
+									/>
+									<div className='flex flex-col gap-1.5'>
+										<label htmlFor={`${id}-call-state`} className={label()}>
+											State
+										</label>
+										<select
+											id={`${id}-call-state`}
+											name='state'
+											className={select()}
+											value={answers.state}
+											onChange={e => update('state', e.target.value)}
+										>
+											<option value=''>Select</option>
+											{STATES.map(s => (
+												<option key={s} value={s}>
+													{s}
+												</option>
+											))}
+										</select>
+									</div>
+								</div>
+								<fieldset className='flex flex-col gap-2'>
+									<legend className={cn(label(), 'mb-1.5')}>Where is your campaign today?</legend>
+									<div className={options()}>
+										{CALL_STAGES.map(s => (
+											<label key={s.value} className={option()}>
+												<input
+													type='radio'
+													name='stage'
+													value={s.value}
+													className={optionInput()}
+													checked={answers.stage === s.value}
+													onChange={() => update('stage', s.value)}
+												/>
+												<span>{s.label}</span>
+											</label>
+										))}
+									</div>
+								</fieldset>
+								{stepError && (
+									<span role='alert' className={errorClass()}>
+										{stepError}
+									</span>
+								)}
+								<Button parent='DemoRequestBlock' type='submit' styleType={primaryButtonStyleType} styleSize='lg' className='w-full'>
+									Request a call
+								</Button>
+								<Text styleType='caption' className='text-neutral-600'>
+									By submitting you agree to our terms and privacy policy and to a call from GoodParty.org at this number. We only work with
+									candidates running independent of the two major parties and big money.
 								</Text>
 							</form>
 						)}
@@ -590,10 +793,10 @@ export function DemoRequestBlock(props: DemoRequestBlockProps) {
 							<div className={checking()} role='status' aria-live='polite'>
 								<span className={spinner()} aria-hidden='true' />
 								<Text as='h3' styleType='heading-sm'>
-									Checking a few things
+									{isCallRequest ? 'Sending your request' : 'Checking a few things'}
 								</Text>
 								<Text styleType='body-2' className='text-neutral-600'>
-									This takes a few seconds.
+									{isCallRequest ? 'One moment.' : 'This takes a few seconds.'}
 								</Text>
 							</div>
 						)}
@@ -623,6 +826,32 @@ export function DemoRequestBlock(props: DemoRequestBlockProps) {
 										</Text>
 									</>
 								)}
+							</div>
+						)}
+
+						{step === 'result' && result?.outcome === 'call' && (
+							<div className='flex flex-col gap-3'>
+								<span className={cn(tag(), 'bg-success-50 text-success-600')}>Request received</span>
+								<Text as='h3' styleType='heading-sm'>
+									Thanks, {firstName}. We will call you soon.
+								</Text>
+								<Text styleType='body-2'>
+									Someone from our team will call you at {answers.phone.trim() || 'the number you gave us'} as soon as possible to talk
+									through your campaign and how GoodParty.org and Pro can help. If we miss you, we will try again.
+								</Text>
+								<div className={tourCard()}>
+									<Text as='h4' styleType='heading-xs'>
+										While you wait
+									</Text>
+									<Text styleType='body-2'>Click through the real product at your own pace. No account needed.</Text>
+									<ComponentButton
+										buttonType='internal'
+										href={DEFAULT_TOUR_URL}
+										label='Take the product tour'
+										className='w-fit'
+										buttonProps={{ styleType: 'outline-inverse', styleSize: 'lg' }}
+									/>
+								</div>
 							</div>
 						)}
 

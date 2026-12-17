@@ -109,11 +109,11 @@ async function waitUntil(predicate: () => boolean, timeoutMs = 4000) {
 	}
 }
 
-async function render() {
+async function render(mode: 'qualify' | 'callRequest' = 'qualify') {
 	const { DemoRequestBlock } = await import('./DemoRequestBlock');
 	await act(async () => {
 		root = createRoot(document.getElementById('root')!);
-		root.render(React.createElement(DemoRequestBlock, { heading: 'Request a demo', body: 'Tell us about your race.' }));
+		root.render(React.createElement(DemoRequestBlock, { heading: 'Request a demo', body: 'Tell us about your race.', mode }));
 		await flush();
 	});
 }
@@ -327,5 +327,85 @@ describe('DemoRequestBlock', () => {
 		// The plain link is untouched: React escapes that attribute itself.
 		expect(card().querySelector('a[target="_blank"]')?.getAttribute('href')).toBe(hostile);
 	});
+});
 
+describe('DemoRequestBlock in request-a-call mode', () => {
+	async function fillCallForm() {
+		await act(async () => {
+			setValue(card().querySelector<HTMLInputElement>('input[name="first_name"]')!, 'Jordan');
+			setValue(card().querySelector<HTMLInputElement>('input[name="last_name"]')!, 'Rivera');
+			setValue(card().querySelector<HTMLInputElement>('input[name="email"]')!, 'jordan@example.com');
+			setValue(card().querySelector<HTMLInputElement>('input[name="phone"]')!, '(231) 555-0142');
+			setValue(card().querySelector<HTMLSelectElement>('select[name="office"]')!, 'mayor');
+			setValue(card().querySelector<HTMLInputElement>('input[name="city"]')!, 'Traverse City');
+			setValue(card().querySelector<HTMLSelectElement>('select[name="state"]')!, 'MI');
+			await flush();
+		});
+		await click(card().querySelector('input[name="stage"][value="planning"]')!);
+	}
+
+	test('shows one form with every field and no qualifier steps', async () => {
+		await render('callRequest');
+
+		expect(card().textContent).toContain('Request a call');
+		expect(card().textContent).not.toContain('Step 1 of 3');
+		for (const name of ['first_name', 'last_name', 'email', 'phone', 'city']) {
+			expect(card().querySelector(`input[name="${name}"]`)).not.toBeNull();
+		}
+		expect(card().querySelector('select[name="office"]')).not.toBeNull();
+		expect(card().querySelectorAll('input[name="stage"]')).toHaveLength(4);
+		expect(card().querySelector('input[name="goals"]')).toBeNull();
+		expect(trackedEvents.find(e => e.name === 'Demo Request Viewed')?.props).toMatchObject({ mode: 'callRequest' });
+	});
+
+	test('requires every field before sending', async () => {
+		await render('callRequest');
+		await submitForm();
+
+		expect(card().textContent).toContain('Please fill in every field');
+		expect(fetchCalls).toEqual([]);
+	});
+
+	test('posts a call request and confirms the callback number', async () => {
+		fetchResponse = async () => ({ ok: true, status: 200, body: { outcome: 'call', first_name: 'Jordan' } });
+		await render('callRequest');
+		await fillCallForm();
+		await submitForm();
+
+		expect(fetchCalls).toHaveLength(1);
+		expect(fetchCalls[0]?.url).toBe('/api/demo-request');
+		expect(fetchCalls[0]?.body).toMatchObject({
+			mode: 'call_request',
+			first_name: 'Jordan',
+			last_name: 'Rivera',
+			email: 'jordan@example.com',
+			phone: '(231) 555-0142',
+			office: 'mayor',
+			city: 'Traverse City',
+			state: 'MI',
+			stage: 'planning',
+		});
+		expect(fetchCalls[0]?.body).not.toHaveProperty('goals');
+
+		await waitUntil(() => card().textContent?.includes('We will call you soon') ?? false);
+		expect(card().textContent).toContain('(231) 555-0142');
+		expect(card().querySelector('iframe')).toBeNull();
+		expect(navigations).toEqual([]);
+		expect(trackedEvents.find(e => e.name === 'Demo Request Submitted')?.props).toMatchObject({ mode: 'callRequest', stage: 'planning' });
+		expect(trackedEvents.find(e => e.name === 'Demo Request Qualified')?.props).toMatchObject({ mode: 'callRequest', outcome: 'call' });
+	});
+
+	test('treats a qualifier verdict as a failure in call mode', async () => {
+		fetchResponse = async () => ({
+			ok: true,
+			status: 200,
+			body: { outcome: 'pass', calendar_url: 'https://meetings.hubspot.com/example/demo' },
+		});
+		await render('callRequest');
+		await fillCallForm();
+		await submitForm();
+
+		await waitUntil(() => card().textContent?.includes('Something went wrong on our end.') ?? false);
+		expect(card().querySelector<HTMLInputElement>('input[name="email"]')?.value).toBe('jordan@example.com');
+	});
 });

@@ -6,10 +6,25 @@ export const component_demoRequestBlock = {
 	title: 'Demo Request Block',
 	name: 'component_demoRequestBlock',
 	description:
-		'Three-step demo request form. Answers are checked by the demo qualifier service (via /api/demo-request); candidates who pass see the sales calendar, everyone else is sent to the product tour.',
+		'Demo request form. Qualify mode: three steps checked by the demo qualifier service (via /api/demo-request); candidates who pass see the sales calendar, everyone else is sent to the product tour. Request a call mode: one step, no gate; the request is logged in HubSpot and sales calls the candidate back.',
 	type: 'object',
 	icon: getIcon('Development'),
 	fields: [
+		{
+			title: 'Mode',
+			name: 'field_mode',
+			description:
+				'Qualify: three-step form, then the calendar or the product tour. Request a call: one-step form (name, email, phone, office, city, state, campaign stage); everyone gets a "we will call you" confirmation.',
+			type: 'string',
+			options: {
+				list: [
+					{ title: 'Qualify (calendar or product tour)', value: 'qualify' },
+					{ title: 'Request a call', value: 'callRequest' },
+				],
+				layout: 'radio',
+			},
+			initialValue: 'qualify',
+		},
 		{
 			title: 'Heading',
 			name: 'field_heading',

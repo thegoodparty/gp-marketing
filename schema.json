@@ -9064,6 +9064,23 @@
             "value": "component_demoRequestBlock"
           }
         },
+        "field_mode": {
+          "type": "objectAttribute",
+          "value": {
+            "type": "union",
+            "of": [
+              {
+                "type": "string",
+                "value": "qualify"
+              },
+              {
+                "type": "string",
+                "value": "callRequest"
+              }
+            ]
+          },
+          "optional": true
+        },
         "field_heading": {
           "type": "objectAttribute",
           "value": {

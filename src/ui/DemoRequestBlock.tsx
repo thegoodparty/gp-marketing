@@ -77,6 +77,16 @@ const CALL_STAGES = [
 	{ value: 'office', label: "I'm currently in office" },
 ];
 
+// Talk-to-an-expert mode. Values match HubSpot form b8429979's race_concern options.
+const RACE_CONCERNS = [
+	{ value: 'filing_getting_on_the_ballot', label: 'Filing / getting on the ballot' },
+	{ value: 'getting_an_ein', label: 'Getting an EIN' },
+	{ value: 'plans_and_pricing', label: 'GoodParty.org plans and pricing' },
+	{ value: 'how_to_use_goodparty', label: 'How to use GoodParty.org' },
+	{ value: 'campaign_support', label: 'Campaign support' },
+	{ value: 'something_else', label: 'Something else' },
+];
+
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 const styles = tv({
@@ -120,6 +130,8 @@ const styles = tv({
 	},
 });
 
+export type DemoRequestMode = 'qualify' | 'callRequest' | 'talkToExpert';
+
 export type DemoRequestTalkingPoint = { title: string; copy: string };
 
 export type DemoRequestBlockProps = {
@@ -128,8 +140,11 @@ export type DemoRequestBlockProps = {
 	body?: string;
 	talkingPoints?: DemoRequestTalkingPoint[];
 	backgroundColor?: 'cream' | 'midnight';
-	/** qualify: three steps, then calendar or tour. callRequest: one step, sales calls back. */
-	mode?: 'qualify' | 'callRequest';
+	/**
+	 * qualify: three steps, then calendar or tour. callRequest: one step, sales calls back.
+	 * talkToExpert: one short step sent to the talk-to-an-expert service, then the calendar.
+	 */
+	mode?: DemoRequestMode;
 };
 
 type Step = 'race' | 'goals' | 'contact' | 'call' | 'checking' | 'result';
@@ -151,6 +166,7 @@ type Answers = {
 	officeOther: string;
 	goals: string[];
 	stage: string;
+	raceConcern: string;
 	firstName: string;
 	lastName: string;
 	email: string;
@@ -165,6 +181,7 @@ const EMPTY_ANSWERS: Answers = {
 	officeOther: '',
 	goals: [],
 	stage: '',
+	raceConcern: '',
 	firstName: '',
 	lastName: '',
 	email: '',
@@ -196,9 +213,10 @@ function isQualifyResponse(data: unknown): data is QualifyResponse {
 
 export function DemoRequestBlock(props: DemoRequestBlockProps) {
 	const id = useId();
-	const isCallRequest = props.mode === 'callRequest';
-	const mode = isCallRequest ? 'callRequest' : 'qualify';
-	const [step, setStep] = useState<Step>(isCallRequest ? 'call' : 'race');
+	const mode: DemoRequestMode = props.mode ?? 'qualify';
+	const isCallRequest = mode === 'callRequest';
+	const isTalkToExpert = mode === 'talkToExpert';
+	const [step, setStep] = useState<Step>(isCallRequest ? 'call' : isTalkToExpert ? 'contact' : 'race');
 	const [answers, setAnswers] = useState<Answers>(EMPTY_ANSWERS);
 	const [stepError, setStepError] = useState<string | null>(null);
 	const [result, setResult] = useState<QualifyResponse | null>(null);
@@ -222,12 +240,12 @@ export function DemoRequestBlock(props: DemoRequestBlockProps) {
 			setCountdown(remaining);
 			if (remaining <= 0) {
 				window.clearInterval(timer);
-				track('Demo Request Tour Redirected');
+				track('Demo Request Tour Redirected', { mode });
 				window.location.assign(url);
 			}
 		}, 1000);
 		return () => window.clearInterval(timer);
-	}, [step, result]);
+	}, [step, result, mode]);
 
 	const update = <K extends keyof Answers>(key: K, value: Answers[K]) => {
 		setAnswers(prev => ({ ...prev, [key]: value }));
@@ -270,8 +288,21 @@ export function DemoRequestBlock(props: DemoRequestBlockProps) {
 		}
 		if (submittingRef.current) return;
 		submittingRef.current = true;
-		track('Demo Request Submitted', { mode, stage: answers.stage, office: answers.office });
+		track('Demo Request Submitted', isTalkToExpert ? { mode } : { mode, stage: answers.stage, office: answers.office });
 		goTo('checking');
+
+		const contact = {
+			first_name: answers.firstName,
+			last_name: answers.lastName,
+			email: answers.email,
+			phone: answers.phone,
+			sms_consent: answers.smsConsent,
+		};
+		if (isTalkToExpert) {
+			// The proxy routes on variant to the talk-to-an-expert service and strips it before forwarding.
+			send({ variant: 'talkToExpert', race_concern: answers.raceConcern, ...contact }, ['pass', 'tour'], 'contact', MIN_CHECKING_MS);
+			return;
+		}
 
 		send(
 			{
@@ -281,11 +312,7 @@ export function DemoRequestBlock(props: DemoRequestBlockProps) {
 				office_other: answers.officeOther,
 				goals: answers.goals,
 				stage: answers.stage,
-				first_name: answers.firstName,
-				last_name: answers.lastName,
-				email: answers.email,
-				phone: answers.phone,
-				sms_consent: answers.smsConsent,
+				...contact,
 			},
 			['pass', 'tour'],
 			'contact',
@@ -439,7 +466,7 @@ export function DemoRequestBlock(props: DemoRequestBlockProps) {
 					</div>
 
 					<div ref={cardRef} className={card()}>
-						{step !== 'result' && !isCallRequest && (
+						{step !== 'result' && !isCallRequest && !isTalkToExpert && (
 							<div className={progress()} aria-hidden='true'>
 								{[1, 2, 3].map(n => (
 									<span key={n} className={n <= stepIndex ? progressBarOn() : progressBar()} />
@@ -583,9 +610,11 @@ export function DemoRequestBlock(props: DemoRequestBlockProps) {
 						{step === 'contact' && (
 							<form onSubmit={submitContact} noValidate className={fields()}>
 								<div>
-									<Text styleType='caption' className='text-neutral-600'>
-										Step 3 of 3
-									</Text>
+									{!isTalkToExpert && (
+										<Text styleType='caption' className='text-neutral-600'>
+											Step 3 of 3
+										</Text>
+									)}
 									<Text as='h3' styleType='heading-sm'>
 										How do we reach you?
 									</Text>
@@ -626,6 +655,28 @@ export function DemoRequestBlock(props: DemoRequestBlockProps) {
 									value={answers.phone}
 									onChange={e => update('phone', e.target.value)}
 								/>
+								{isTalkToExpert && (
+									<fieldset className='flex flex-col gap-2'>
+										<legend className={cn(label(), 'mb-1.5')}>
+											What&apos;s the biggest question or concern about your race? <span className='text-neutral-600'>(optional)</span>
+										</legend>
+										<div className={options()}>
+											{RACE_CONCERNS.map(c => (
+												<label key={c.value} className={option()}>
+													<input
+														type='radio'
+														name='race_concern'
+														value={c.value}
+														className={optionInput()}
+														checked={answers.raceConcern === c.value}
+														onChange={() => update('raceConcern', c.value)}
+													/>
+													<span>{c.label}</span>
+												</label>
+											))}
+										</div>
+									</fieldset>
+								)}
 								<label className={consent()}>
 									<input
 										type='checkbox'
@@ -642,11 +693,13 @@ export function DemoRequestBlock(props: DemoRequestBlockProps) {
 									</span>
 								)}
 								<div className={actions()}>
-									<Button parent='DemoRequestBlock' type='button' styleType='ghost' styleSize='lg' onClick={() => goTo('goals')}>
-										Back
-									</Button>
+									{!isTalkToExpert && (
+										<Button parent='DemoRequestBlock' type='button' styleType='ghost' styleSize='lg' onClick={() => goTo('goals')}>
+											Back
+										</Button>
+									)}
 									<Button parent='DemoRequestBlock' type='submit' styleType={primaryButtonStyleType} styleSize='lg'>
-										Request my demo
+										{isTalkToExpert ? 'Talk to an expert' : 'Request my demo'}
 									</Button>
 								</div>
 								<Text styleType='caption' className='text-neutral-600'>
@@ -803,14 +856,22 @@ export function DemoRequestBlock(props: DemoRequestBlockProps) {
 
 						{step === 'result' && result?.outcome === 'pass' && (
 							<div className='flex flex-col gap-3'>
-								<span className={cn(tag(), 'bg-success-50 text-success-600')}>You are a fit for a live demo</span>
+								{!isTalkToExpert && (
+									<span className={cn(tag(), 'bg-success-50 text-success-600')}>You are a fit for a live demo</span>
+								)}
 								<Text as='h3' styleType='heading-sm'>
 									Pick a time, {firstName}
 								</Text>
-								<Text styleType='body-2'>
-									Fifteen to twenty minutes with someone from our team. We will pull up the voter file for {cityName} and walk
-									through what the next two weeks should look like.
-								</Text>
+								{isTalkToExpert ? (
+									<Text styleType='body-2'>
+										Fifteen to twenty minutes with someone from our team to answer your questions and talk through your race.
+									</Text>
+								) : (
+									<Text styleType='body-2'>
+										Fifteen to twenty minutes with someone from our team. We will pull up the voter file for {cityName} and walk
+										through what the next two weeks should look like.
+									</Text>
+								)}
 								{result.calendar_url && (
 									<>
 										<EmbedHtml

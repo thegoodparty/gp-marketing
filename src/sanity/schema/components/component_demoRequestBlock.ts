@@ -6,7 +6,7 @@ export const component_demoRequestBlock = {
 	title: 'Demo Request Block',
 	name: 'component_demoRequestBlock',
 	description:
-		'Demo request form. Qualify mode: three steps checked by the demo qualifier service (via /api/demo-request); candidates who pass see the sales calendar, everyone else is sent to the product tour. Request a call mode: one step, no gate; the request is logged in HubSpot and sales calls the candidate back.',
+		'Demo request form. Qualify mode: three steps checked by the demo qualifier service (via /api/demo-request); candidates who pass see the sales calendar, everyone else is sent to the product tour. Request a call mode: one step, no gate; the request is logged in HubSpot and sales calls the candidate back. Talk to an expert mode: one short step sent to the talk-to-an-expert service; everyone sees the calendar.',
 	type: 'object',
 	icon: getIcon('Development'),
 	fields: [
@@ -14,12 +14,13 @@ export const component_demoRequestBlock = {
 			title: 'Mode',
 			name: 'field_mode',
 			description:
-				'Qualify: three-step form, then the calendar or the product tour. Request a call: one-step form (name, email, phone, office, city, state, campaign stage); everyone gets a "we will call you" confirmation.',
+				'Qualify: three-step form, then the calendar or the product tour. Request a call: one-step form (name, email, phone, office, city, state, campaign stage); everyone gets a "we will call you" confirmation. Talk to an expert: one short step (name, email, mobile, an optional question about the race), then the calendar. The service each mode submits to is fixed in code, not in content.',
 			type: 'string',
 			options: {
 				list: [
 					{ title: 'Qualify (calendar or product tour)', value: 'qualify' },
 					{ title: 'Request a call', value: 'callRequest' },
+					{ title: 'Talk to an expert', value: 'talkToExpert' },
 				],
 				layout: 'radio',
 			},

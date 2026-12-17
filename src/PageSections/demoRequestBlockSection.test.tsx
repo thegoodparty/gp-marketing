@@ -40,6 +40,14 @@ describe('DemoRequestBlockSection', () => {
 		expect(html).not.toContain('Where are you running?');
 	});
 
+	test('renders the short talk-to-an-expert form when the mode is talkToExpert', () => {
+		const html = renderToStaticMarkup(<DemoRequestBlockSection {...{ ...section, field_mode: 'talkToExpert' }} />);
+
+		expect(html).toContain('How do we reach you?');
+		expect(html).toContain('the biggest question or concern about your race?');
+		expect(html).not.toContain('Where are you running?');
+	});
+
 	test('does not expose a calendar link before the qualifier has answered', () => {
 		const html = renderToStaticMarkup(<DemoRequestBlockSection {...section} />);
 

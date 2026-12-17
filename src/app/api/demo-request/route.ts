@@ -2,7 +2,16 @@ import { type NextRequest, NextResponse } from 'next/server';
 
 // The qualifier's address is fixed here on purpose. It used to be a Sanity field, which
 // would have let any Studio account point the browser's PII POST at an arbitrary host.
+// Content can only choose between fixed modes (field_mode). Each service's address is fixed
+// here, with an optional server env override, so no deploy setting is needed.
 const QUALIFIER_URL = process.env['DEMO_QUALIFIER_URL'] ?? 'https://demo-qualifier-production.up.railway.app/qualify';
+
+// Talk to an expert submits to its own qualifier (HubSpot form b8429979). It never falls back to
+// the demo qualifier, which would file these leads under the wrong HubSpot form.
+const TALK_TO_EXPERT_DEFAULT_URL = 'https://talk-to-an-expert-production.up.railway.app/qualify';
+function talkToExpertUrl(): string {
+	return process.env['TALK_TO_EXPERT_QUALIFIER_URL'] || TALK_TO_EXPERT_DEFAULT_URL;
+}
 
 const MAX_BODY_BYTES = 8 * 1024;
 
@@ -27,6 +36,9 @@ export async function POST(request: NextRequest) {
 		return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 });
 	}
 
+	const { variant, ...answers } = body as Record<string, unknown>;
+	const qualifierUrl = variant === 'talkToExpert' ? talkToExpertUrl() : QUALIFIER_URL;
+
 	// The qualifier rate-limits per visitor IP; without this every request would look
 	// like it came from Vercel. Vercel sets x-real-ip from the TCP connection and appends
 	// the same address as the LAST x-forwarded-for entry; anything to the left of it is
@@ -35,13 +47,13 @@ export async function POST(request: NextRequest) {
 	const clientIp = request.headers.get('x-real-ip')?.trim() || forwarded?.at(-1);
 
 	try {
-		const res = await fetch(QUALIFIER_URL, {
+		const res = await fetch(qualifierUrl, {
 			method: 'POST',
 			headers: {
 				'Content-Type': 'application/json',
 				...(clientIp ? { 'X-Forwarded-For': clientIp } : {}),
 			},
-			body: JSON.stringify(body),
+			body: JSON.stringify(answers),
 		});
 		const payload: unknown = await res.json().catch(() => null);
 		if (!res.ok) {

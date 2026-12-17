@@ -4,9 +4,12 @@ import type { Sections } from '~/PageSections';
 import { DemoRequestBlock } from '~/ui/DemoRequestBlock';
 
 export function DemoRequestBlockSection(section: Extract<Sections, { _type: 'component_demoRequestBlock' }>) {
+	const mode = stegaClean(section.field_mode);
+	const blockMode = mode === 'callRequest' || mode === 'talkToExpert' ? mode : 'qualify';
 	return (
 		<section id={stegaClean(section.componentSettings?.field_anchorId)} data-section='Demo Request Block'>
 			<DemoRequestBlock
+				key={blockMode}
 				heading={section.field_heading ?? ''}
 				body={section.field_body ?? ''}
 				talkingPoints={(section.field_talkingPoints ?? []).map(point => ({
@@ -14,7 +17,7 @@ export function DemoRequestBlockSection(section: Extract<Sections, { _type: 'com
 					copy: point.field_copy ?? '',
 				}))}
 				backgroundColor={section.field_backgroundVariant ? stegaClean(section.field_backgroundVariant) : undefined}
-				mode={stegaClean(section.field_mode) === 'callRequest' ? 'callRequest' : 'qualify'}
+				mode={blockMode}
 			/>
 		</section>
 	);

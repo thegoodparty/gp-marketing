@@ -109,7 +109,7 @@ async function waitUntil(predicate: () => boolean, timeoutMs = 4000) {
 	}
 }
 
-async function render(mode: 'qualify' | 'callRequest' = 'qualify') {
+async function render(mode: 'qualify' | 'callRequest' | 'talkToExpert' = 'qualify') {
 	const { DemoRequestBlock } = await import('./DemoRequestBlock');
 	await act(async () => {
 		root = createRoot(document.getElementById('root')!);
@@ -407,5 +407,55 @@ describe('DemoRequestBlock in request-a-call mode', () => {
 
 		await waitUntil(() => card().textContent?.includes('Something went wrong on our end.') ?? false);
 		expect(card().querySelector<HTMLInputElement>('input[name="email"]')?.value).toBe('jordan@example.com');
+	});
+});
+
+describe('DemoRequestBlock in talk-to-an-expert mode', () => {
+	test('the qualify form sends no race question and no variant', async () => {
+		await render();
+		expect(card().querySelector('input[name="race_concern"]')).toBeNull();
+		await fillRaceAndGoals();
+		expect(card().textContent).not.toContain("What's the biggest question or concern about your race?");
+		await fillContact();
+		await submitForm();
+
+		expect(fetchCalls).toHaveLength(1);
+		expect(fetchCalls[0]?.body).not.toHaveProperty('race_concern');
+		expect(fetchCalls[0]?.body).not.toHaveProperty('variant');
+	});
+
+	test('is one short step that sends only what it asks', async () => {
+		await render('talkToExpert');
+		expect(card().textContent).toContain('How do we reach you?');
+		expect(card().textContent).not.toContain('Step 3 of 3');
+		expect(card().querySelector('select')).toBeNull();
+		expect(card().querySelector('input[name="goals"]')).toBeNull();
+		expect(Array.from(card().querySelectorAll('button')).map(b => b.textContent)).not.toContain('Back');
+		expect(card().textContent).toContain("What's the biggest question or concern about your race?");
+		expect(card().querySelectorAll('input[name="race_concern"]')).toHaveLength(6);
+		expect(card().querySelector('input[name="sms_consent"]')).not.toBeNull();
+
+		await click(card().querySelector('input[name="race_concern"][value="getting_an_ein"]')!);
+		await fillContact();
+		await submitForm();
+
+		expect(fetchCalls).toHaveLength(1);
+		expect(fetchCalls[0]?.url).toBe('/api/demo-request');
+		expect(fetchCalls[0]?.body).toMatchObject({ race_concern: 'getting_an_ein', variant: 'talkToExpert', email: 'jordan@example.com' });
+		for (const key of ['city', 'state', 'office', 'office_other', 'goals', 'stage', 'mode']) {
+			expect(fetchCalls[0]?.body).not.toHaveProperty(key);
+		}
+		expect(trackedEvents.find(e => e.name === 'Demo Request Submitted')?.props).toMatchObject({ mode: 'talkToExpert' });
+		await waitUntil(() => card().textContent?.includes('Pick a time, Jordan') ?? false);
+		expect(card().textContent).not.toContain('You are a fit for a live demo');
+		expect(card().textContent).not.toContain('voter file');
+	});
+
+	test('the race question is optional', async () => {
+		await render('talkToExpert');
+		await fillContact();
+		await submitForm();
+		expect(fetchCalls).toHaveLength(1);
+		expect(fetchCalls[0]?.body).toMatchObject({ race_concern: '', variant: 'talkToExpert' });
 	});
 });

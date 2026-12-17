@@ -95,6 +95,51 @@ describe('POST /api/demo-request', () => {
 		expect(await res.json()).toEqual({ error: 'Demo request failed' });
 	});
 
+	test('strips the variant and keeps the demo qualifier for the demo variant', async () => {
+		const res = await post({ ...ANSWERS, variant: 'demo' });
+
+		expect(res.status).toBe(200);
+		expect(calls[0]?.url).toBe('https://demo-qualifier-production.up.railway.app/qualify');
+		expect(calls[0]?.body).toEqual(ANSWERS);
+	});
+
+	describe('talkToExpert variant', () => {
+		const EXPERT_URL = 'https://talk-to-expert.example.test/qualify';
+		let originalExpertUrl: string | undefined;
+
+		beforeEach(() => {
+			originalExpertUrl = process.env['TALK_TO_EXPERT_QUALIFIER_URL'];
+		});
+
+		afterEach(() => {
+			if (originalExpertUrl === undefined) delete process.env['TALK_TO_EXPERT_QUALIFIER_URL'];
+			else process.env['TALK_TO_EXPERT_QUALIFIER_URL'] = originalExpertUrl;
+		});
+
+		test('an env override replaces the talk-to-an-expert address, and the variant is not forwarded', async () => {
+			process.env['TALK_TO_EXPERT_QUALIFIER_URL'] = EXPERT_URL;
+			const answers = { ...ANSWERS, race_concern: 'getting_an_ein' };
+
+			const res = await post({ ...answers, variant: 'talkToExpert' }, { 'x-real-ip': '198.51.100.7' });
+
+			expect(res.status).toBe(200);
+			expect(calls).toHaveLength(1);
+			expect(calls[0]?.url).toBe(EXPERT_URL);
+			expect(calls[0]?.body).toEqual(answers);
+			expect(calls[0]?.headers['X-Forwarded-For']).toBe('198.51.100.7');
+		});
+
+		test('uses the built-in talk-to-an-expert address when the env var is unset, never the demo qualifier', async () => {
+			delete process.env['TALK_TO_EXPERT_QUALIFIER_URL'];
+
+			const res = await post({ ...ANSWERS, variant: 'talkToExpert' });
+
+			expect(res.status).toBe(200);
+			expect(calls).toHaveLength(1);
+			expect(calls[0]?.url).toBe('https://talk-to-an-expert-production.up.railway.app/qualify');
+		});
+	});
+
 	test('rejects a body that is not a JSON object without calling the qualifier', async () => {
 		expect((await post('not json')).status).toBe(400);
 		expect((await post([1, 2, 3])).status).toBe(400);

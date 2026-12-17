@@ -54,13 +54,36 @@ generic error and nothing is lost on the visitor's side, but no contact is writt
 | Heading, Body            | Left-column copy                                             |
 | Talking Points           | Numbered list of what the demo covers                        |
 | Background Variant       | `cream` (default) or `midnight`                              |
+| Mode                     | `qualify` (default), `callRequest` or `talkToExpert`; see Modes below |
+
+## Modes
+
+`field_mode` picks which form the block shows and which service it submits to. Content
+can only choose between these fixed values; the service addresses are fixed in the
+route, with optional server environment overrides, for the same PII reason as above. No
+environment variable needs to be set for any mode.
+
+- **`qualify`** (default): the three-step form above, posted to `DEMO_QUALIFIER_URL`
+  (or the built-in default). Passing candidates see the calendar, everyone else the tour.
+- **`callRequest`:** one step (name, email, phone, office, city, state, campaign stage),
+  sent with `mode: 'call_request'` to the same demo qualifier. Everyone gets a "we will
+  call you" confirmation.
+- **`talkToExpert`:** one short step: first and last name, email, mobile number, the
+  SMS consent checkbox, and an optional single-choice question, "What's the biggest
+  question or concern about your race?", sent as `race_concern`. It matches HubSpot
+  form `b8429979`. No city, office, goals or stage are asked or sent, and everyone who
+  submits sees the calendar. The block sends `variant: 'talkToExpert'`; the proxy routes
+  that to `https://talk-to-an-expert-production.up.railway.app/qualify` (Railway project
+  `talk-to-an-expert`), or to `TALK_TO_EXPERT_QUALIFIER_URL` if that is set, and strips
+  `variant` before forwarding. It never falls back to the demo qualifier, which would
+  file the lead under the wrong HubSpot form.
 
 ## Analytics
 
 Events go to both Amplitude (`trackEvent`) and Segment (`trackSegmentEvent`) with
-`page_path`: `Demo Request Viewed`, `Demo Request Step Completed` (`step`),
-`Demo Request Submitted` (`stage`, `office`), `Demo Request Qualified` (`outcome`),
-`Demo Request Tour Redirected`. Score the page on downstream speed to Pro and CAS
+`page_path`: `Demo Request Viewed` (`mode`), `Demo Request Step Completed` (`step`),
+`Demo Request Submitted` (`mode`, plus `stage` and `office` except in `talkToExpert`),
+`Demo Request Qualified` (`mode`, `outcome`), `Demo Request Tour Redirected` (`mode`). Score the page on downstream speed to Pro and CAS
 handoffs, not on submissions.
 
 ## Where it is used

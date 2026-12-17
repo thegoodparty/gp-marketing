@@ -35,6 +35,13 @@ export const Midnight: Story = {
 	},
 };
 
+export const TalkToExpert: Story = {
+	args: {
+		...Default.args,
+		mode: 'talkToExpert',
+	},
+};
+
 export const Mobile: Story = {
 	args: Default.args,
 	globals: {

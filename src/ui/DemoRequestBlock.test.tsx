@@ -366,6 +366,26 @@ describe('DemoRequestBlock in request-a-call mode', () => {
 		expect(fetchCalls).toEqual([]);
 	});
 
+	test('names the bad field when the email or phone is malformed', async () => {
+		await render('callRequest');
+		await fillCallForm();
+		await act(async () => {
+			setValue(card().querySelector<HTMLInputElement>('input[name="email"]')!, 'jordan@example');
+			await flush();
+		});
+		await submitForm();
+		expect(card().textContent).toContain('Please check your email address.');
+
+		await act(async () => {
+			setValue(card().querySelector<HTMLInputElement>('input[name="email"]')!, 'jordan@example.com');
+			setValue(card().querySelector<HTMLInputElement>('input[name="phone"]')!, '555-0142');
+			await flush();
+		});
+		await submitForm();
+		expect(card().textContent).toContain('Please add your phone number with the area code.');
+		expect(fetchCalls).toEqual([]);
+	});
+
 	test('posts a call request and confirms the callback number', async () => {
 		fetchResponse = async () => ({ ok: true, status: 200, body: { outcome: 'call', first_name: 'Jordan' } });
 		await render('callRequest');

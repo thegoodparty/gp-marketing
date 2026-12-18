@@ -1,5 +1,6 @@
 import { afterAll, afterEach, describe, expect, test } from 'bun:test';
 import {
+	applyHonestLastmod,
 	buildCountyLookups,
 	buildRaceEntries,
 	buildRaceRouteParams,
@@ -10,6 +11,7 @@ import {
 	fetchStateElectionSitemapEntries,
 	findMergedCityTwinSlugs,
 	getSitemapIds,
+	HONEST_LASTMOD_STATES,
 	MAX_URLS_PER_SITEMAP,
 	normalizeName,
 	peopleShardForPersonId,
@@ -1855,5 +1857,104 @@ describe('per-state race paging', () => {
 		const fromParams = statePositionParams.map((p) => `${base}/elections/${p.state}/position/${p.positionSlug}`).sort();
 		expect(fromParams).toEqual(positionUrls(entries).map((e) => e.url).sort());
 		expect(fromParams).toHaveLength(races.length);
+	});
+});
+
+describe('honest lastmod (Illinois test, gp-seo wi-20261218-r01)', () => {
+	const originalFetch = globalThis.fetch;
+	const base = 'https://goodparty.org';
+	const today = new Date().toISOString().slice(0, 10);
+
+	function mockUpstream(opts: {
+		places?: Array<{ slug: string; mtfcc: string; name: string; updatedAt?: string }>;
+		cities?: Array<{ slug: string; countyName: string; updatedAt?: string }>;
+		races?: Array<{ slug: string; positionLevel: string; updatedAt?: string }>;
+	}): string[] {
+		const urls: string[] = [];
+		globalThis.fetch = (async (input: RequestInfo | URL) => {
+			const url = new URL(String(input));
+			urls.push(String(input));
+			const json = (body: unknown) =>
+				new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } });
+			if (url.pathname.endsWith('/v1/elections/races')) return json(opts.races ?? []);
+			if (url.searchParams.get('slug')) return json([{ children: [] }]);
+			if (url.searchParams.get('mtfcc') === 'G4110') return json(opts.cities ?? []);
+			if (url.searchParams.get('mtfcc') === 'G4040') return json([]);
+			return json(opts.places ?? []);
+		}) as typeof fetch;
+		return urls;
+	}
+
+	afterEach(() => {
+		globalThis.fetch = originalFetch;
+	});
+
+	afterAll(() => {
+		globalThis.fetch = originalFetch;
+	});
+
+	test('is limited to Illinois', () => {
+		expect([...HONEST_LASTMOD_STATES]).toEqual(['IL']);
+	});
+
+	test('dates Illinois pages by their data and rolls the newest date up to the hubs', async () => {
+		mockUpstream({
+			places: [
+				{ slug: 'il/adams-county', mtfcc: 'G4020', name: 'Adams County', updatedAt: '2026-11-02T08:00:00.000Z' },
+				{ slug: 'il/cook-county', mtfcc: 'G4020', name: 'Cook County', updatedAt: '2026-10-01T08:00:00.000Z' },
+			],
+			cities: [{ slug: 'il/clayton', countyName: 'Adams County', updatedAt: '2026-09-15T08:00:00.000Z' }],
+			races: [
+				{ slug: 'il/clayton/city-legislature', positionLevel: 'CITY', updatedAt: '2026-12-03T20:00:00.000Z' },
+				// Two rows for one office: the newest wins.
+				{ slug: 'il/adams-county/county-sheriff', positionLevel: 'COUNTY', updatedAt: '2026-08-01T00:00:00.000Z' },
+				{ slug: 'il/adams-county/county-sheriff', positionLevel: 'COUNTY', updatedAt: '2026-11-20T00:00:00.000Z' },
+			],
+		});
+
+		const entries = await fetchStateElectionSitemapEntries('IL', base);
+		const lastmod = new Map(entries.map((e) => [e.url, e.lastModified]));
+
+		expect(lastmod.get(`${base}/elections/il/adams-county/clayton/position/city-legislature`)).toBe('2026-12-03');
+		expect(lastmod.get(`${base}/elections/il/adams-county/position/county-sheriff`)).toBe('2026-11-20');
+		// The city moves when its office does.
+		expect(lastmod.get(`${base}/elections/il/adams-county/clayton`)).toBe('2026-12-03');
+		expect(lastmod.get(`${base}/elections/il/adams-county`)).toBe('2026-12-03');
+		// A county with no newer office keeps its own date.
+		expect(lastmod.get(`${base}/elections/il/cook-county`)).toBe('2026-10-01');
+		expect(lastmod.get(`${base}/elections/il`)).toBe('2026-12-03');
+		expect([...lastmod.values()]).not.toContain(today);
+	});
+
+	test('asks for updatedAt only for Illinois', async () => {
+		const ilUrls = mockUpstream({});
+		await fetchStateElectionSitemapEntries('IL', base);
+		expect(ilUrls.every((u) => decodeURIComponent(u).includes('updatedAt'))).toBe(true);
+
+		const alUrls = mockUpstream({});
+		await fetchStateElectionSitemapEntries('AL', base);
+		expect(alUrls.some((u) => decodeURIComponent(u).includes('updatedAt'))).toBe(false);
+	});
+
+	test('leaves every other state on the old behavior (the control)', async () => {
+		mockUpstream({
+			places: [{ slug: 'al/autauga-county', mtfcc: 'G4020', name: 'Autauga County', updatedAt: '2026-01-01T00:00:00Z' }],
+			races: [{ slug: 'al/autauga-county/county-sheriff', positionLevel: 'COUNTY', updatedAt: '2026-01-01T00:00:00Z' }],
+		});
+
+		const entries = await fetchStateElectionSitemapEntries('AL', base);
+
+		expect(entries.length).toBeGreaterThan(0);
+		for (const e of entries) expect(e.lastModified).toBe(today);
+	});
+
+	test('omits lastmod rather than stamping today when nothing dates a page', () => {
+		const out = applyHonestLastmod(
+			[{ url: `${base}/elections/il/x-county`, lastModified: today, changeFrequency: 'weekly', priority: 0.7 }],
+			base,
+			[['/elections/il/x-county', 'not a date'], ['/elections/il/y-county', undefined]],
+		);
+
+		expect(out).toEqual([{ url: `${base}/elections/il/x-county`, changeFrequency: 'weekly', priority: 0.7 }]);
 	});
 });

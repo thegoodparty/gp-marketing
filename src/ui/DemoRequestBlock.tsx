@@ -327,14 +327,22 @@ export function DemoRequestBlock(props: DemoRequestBlockProps) {
 		if (
 			!answers.firstName.trim() ||
 			!answers.lastName.trim() ||
-			!EMAIL_PATTERN.test(answers.email.trim()) ||
-			phoneDigits.length < 10 ||
+			!answers.email.trim() ||
+			!phoneDigits ||
 			!officeOk ||
 			!answers.city.trim() ||
 			!answers.state ||
 			!answers.stage
 		) {
 			setStepError('Please fill in every field so we know who to call and what to talk about.');
+			return;
+		}
+		if (!EMAIL_PATTERN.test(answers.email.trim())) {
+			setStepError('Please check your email address.');
+			return;
+		}
+		if (phoneDigits.length < 10) {
+			setStepError('Please add your phone number with the area code.');
 			return;
 		}
 		if (submittingRef.current) return;

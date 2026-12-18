@@ -143,7 +143,20 @@ async function sleep(ms: number): Promise<void> {
 	return new Promise(resolve => setTimeout(resolve, ms));
 }
 
+/**
+ * What a read came back with, keeping "there is nothing" apart from "the read
+ * failed". `fetchJson` folds both into `null`, which is right for most callers;
+ * `getRaceBySlug` needs the difference, because it skips reads when a race is
+ * known not to exist and must not skip them when it merely could not ask.
+ */
+type JsonOutcome<T> = { kind: 'ok'; data: T } | { kind: 'missing' } | { kind: 'failed' };
+
 async function fetchJson<T>(url: string, options?: RequestInit): Promise<T | null> {
+	const outcome = await fetchJsonOutcome<T>(url, options);
+	return outcome.kind === 'ok' ? outcome.data : null;
+}
+
+async function fetchJsonOutcome<T>(url: string, options?: RequestInit): Promise<JsonOutcome<T>> {
 	// Election data: auth + URL-keyed unstable_cache (Authorization must not be in the
 	// Next fetch cache key or the shared 1h cache stops hitting across isolates).
 	if (url.startsWith(GP_API_ELECTIONS_BASE_URL)) {
@@ -153,22 +166,22 @@ async function fetchJson<T>(url: string, options?: RequestInit): Promise<T | nul
 		for (let attempt = 0; attempt <= FETCH_JSON_MAX_RETRIES; attempt++) {
 			try {
 				const result = await fetchElectionApiJsonCached(url, tags);
-				if (result.status === 404) return null;
-				return result.json as T;
+				if (result.status === 404) return { kind: 'missing' };
+				return { kind: 'ok', data: result.json as T };
 			} catch (err) {
 				// A 4xx is a deterministic answer — retrying just re-asks the same bad
 				// question three times and delays the null by 1.5s. Only 5xx and
 				// transport errors are worth another attempt.
 				if (err instanceof ElectionApiError && err.status < 500) {
 					console.error(`[electionsApi] ${err.status} ${url}`);
-					return null;
+					return { kind: 'failed' };
 				}
 				// gp-api sheds machine reads when the election-db budget is full and
 				// says so with Retry-After. Re-asking within 1.5s triples the load it
 				// just refused (2026-12-01, ENG-11826), so this render goes without.
 				if (err instanceof ElectionApiError && err.shed) {
 					console.error(`[electionsApi] ${err.status} shed, not retrying ${url}`);
-					return null;
+					return { kind: 'failed' };
 				}
 				console.error(`[electionsApi] attempt ${attempt + 1}`, err);
 			}
@@ -176,7 +189,7 @@ async function fetchJson<T>(url: string, options?: RequestInit): Promise<T | nul
 				await sleep(retryDelayMs(attempt));
 			}
 		}
-		return null;
+		return { kind: 'failed' };
 	}
 
 	// gp-api and other hosts: no token is added here. The one authenticated read
@@ -186,15 +199,15 @@ async function fetchJson<T>(url: string, options?: RequestInit): Promise<T | nul
 	for (let attempt = 0; attempt <= FETCH_JSON_MAX_RETRIES; attempt++) {
 		try {
 			const res = await fetch(url, options);
-			if (res.status === 404) return null;
-			if (res.ok) return (await res.json()) as T;
+			if (res.status === 404) return { kind: 'missing' };
+			if (res.ok) return { kind: 'ok', data: (await res.json()) as T };
 			if (res.status === 401 || res.status === 403) {
 				console.error(`[electionsApi] gp-api auth failure ${res.status} ${url}; our token (GP_API_SERVICE_TOKEN or Vercel OIDC) is missing, expired, or rejected.`);
-				return null;
+				return { kind: 'failed' };
 			}
 			if (res.status < 500 || (res.status === 503 && res.headers.has('retry-after'))) {
 				console.error(`[electionsApi] ${res.status} ${url}`);
-				return null;
+				return { kind: 'failed' };
 			}
 			console.error(`[electionsApi] ${res.status} ${url} (attempt ${attempt + 1})`);
 		} catch (err) {
@@ -204,7 +217,7 @@ async function fetchJson<T>(url: string, options?: RequestInit): Promise<T | nul
 			await sleep(retryDelayMs(attempt));
 		}
 	}
-	return null;
+	return { kind: 'failed' };
 }
 
 /**
@@ -295,6 +308,21 @@ async function fetchRaceBySlug(
 	electionDateStart?: string,
 	electionDateEnd?: string,
 ): Promise<RaceDetail | null> {
+	const result = await fetchRaceBySlugOutcome(raceSlug, includePlace, isPrimary, electionDateStart, electionDateEnd);
+	return result === READ_FAILED ? null : result;
+}
+
+/** A race read that could not be answered (shed, 5xx after retries, transport error, other 4xx). */
+const READ_FAILED = Symbol('read failed');
+
+/** As fetchRaceBySlug, but a failed read is READ_FAILED rather than null, which means no race. */
+async function fetchRaceBySlugOutcome(
+	raceSlug: string,
+	includePlace: boolean,
+	isPrimary?: boolean,
+	electionDateStart?: string,
+	electionDateEnd?: string,
+): Promise<RaceDetail | null | typeof READ_FAILED> {
 	const searchParams = new URLSearchParams({
 		raceSlug,
 		includePlace: includePlace.toString(),
@@ -309,7 +337,10 @@ async function fetchRaceBySlug(
 		searchParams.set('electionDateEnd', electionDateEnd);
 	}
 	const url = `${GP_API_ELECTIONS_BASE_URL}/races?${searchParams}`;
-	const data = await fetchJson<RaceDetail[]>(url, CACHE_OPTIONS);
+	const outcome = await fetchJsonOutcome<RaceDetail[]>(url, CACHE_OPTIONS);
+	if (outcome.kind === 'failed') return READ_FAILED;
+	if (outcome.kind === 'missing') return null;
+	const data = outcome.data;
 	return Array.isArray(data) && data.length > 0 ? (data[0] ?? null) : null;
 }
 
@@ -350,16 +381,29 @@ export async function getRaceBySlug(
 	// the lowest-id row per slug, usually the oldest cycle, so after Nov 3, 2026
 	// the AL, CA, GA and TX governor pages all read "Last election November 8,
 	// 2022" (Emily, 2026-11-12). Narrow to recent windows first; within one, a
-	// two-year office still sees only its last cycle. Parallel, so this costs one
-	// round trip more than before, and only for offices with no upcoming race.
-	const pastReads = await Promise.all([
-		...RECENT_PAST_WINDOWS_YEARS.map(async years => {
+	// two-year office still sees only its last cycle.
+	//
+	// The unfiltered read goes first and alone because every window is the same
+	// query narrowed by date: when it finds nothing, none of them can. Slugs with
+	// no race at all are most of what the crawl asks for (35,744 of 37,058 /races
+	// errors in the hour of ENG-11943), and each one used to cost six reads against
+	// gp-api's machine read cap. Now it costs three. A past-only race pays one more
+	// round trip than before and the same five reads.
+	//
+	// Only a read that answered "no race" may skip the windows. A read that failed
+	// (shed, timeout, 5xx) says nothing about the race, and treating it as empty
+	// would 404 a real past race, or show its primary, for as long as the page is
+	// cached. So a failed unfiltered read still asks the windows, as before.
+	const unfiltered = await fetchRaceBySlugOutcome(raceSlug, includePlace);
+	if (unfiltered === null) return fetchRaceBySlug(raceSlug, includePlace, true);
+	const windowed = await Promise.all(
+		RECENT_PAST_WINDOWS_YEARS.map(async years => {
 			return await fetchRaceBySlug(raceSlug, includePlace, undefined, dateOnlyYearsBefore(since, years), since);
 		}),
-		fetchRaceBySlug(raceSlug, includePlace),
-	]);
-	const race = pastReads.find(r => r !== null);
-	if (race) return race;
+	);
+	const found = windowed.find(r => r !== null);
+	if (found) return found;
+	if (unfiltered !== READ_FAILED) return unfiltered;
 	return fetchRaceBySlug(raceSlug, includePlace, true);
 }
 

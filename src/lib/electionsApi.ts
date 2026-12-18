@@ -350,17 +350,22 @@ export async function getRaceBySlug(
 	// the lowest-id row per slug, usually the oldest cycle, so after Nov 3, 2026
 	// the AL, CA, GA and TX governor pages all read "Last election November 8,
 	// 2022" (Emily, 2026-11-12). Narrow to recent windows first; within one, a
-	// two-year office still sees only its last cycle. Parallel, so this costs one
-	// round trip more than before, and only for offices with no upcoming race.
-	const pastReads = await Promise.all([
-		...RECENT_PAST_WINDOWS_YEARS.map(async years => {
+	// two-year office still sees only its last cycle.
+	//
+	// The unfiltered read goes first and alone because every window is the same
+	// query narrowed by date: when it finds nothing, none of them can. Slugs with
+	// no race at all are most of what the crawl asks for (35,744 of 37,058 /races
+	// errors in the hour of ENG-11943), and each one used to cost six reads against
+	// gp-api's machine read cap. Now it costs three. A past-only race pays one more
+	// round trip than before and the same five reads.
+	const unfiltered = await fetchRaceBySlug(raceSlug, includePlace);
+	if (!unfiltered) return fetchRaceBySlug(raceSlug, includePlace, true);
+	const windowed = await Promise.all(
+		RECENT_PAST_WINDOWS_YEARS.map(async years => {
 			return await fetchRaceBySlug(raceSlug, includePlace, undefined, dateOnlyYearsBefore(since, years), since);
 		}),
-		fetchRaceBySlug(raceSlug, includePlace),
-	]);
-	const race = pastReads.find(r => r !== null);
-	if (race) return race;
-	return fetchRaceBySlug(raceSlug, includePlace, true);
+	);
+	return windowed.find(r => r !== null) ?? unfiltered;
 }
 
 const RECENT_PAST_WINDOWS_YEARS = [1, 2, 4];

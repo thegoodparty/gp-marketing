@@ -837,7 +837,7 @@ describe('getRaceBySlug falls back to the primary when there is no general', () 
 		const calls = recordingFetch(url => (url.includes('electionDateStart=') ? [] : [GENERAL]));
 
 		expect(await getRaceBySlug(SLUG)).toMatchObject({ electionDate: '2022-11-08' });
-		// Upcoming, then the three recent-past windows and the unfiltered read together.
+		// Upcoming, then the unfiltered read, then the three recent-past windows together.
 		expect(calls).toHaveLength(5);
 		const unfiltered = calls.filter(c => !c.includes('electionDateStart'));
 		expect(unfiltered).toHaveLength(1);
@@ -848,16 +848,31 @@ describe('getRaceBySlug falls back to the primary when there is no general', () 
 		const calls = recordingFetch(url => (url.includes('isPrimary=true') ? [PRIMARY] : []));
 
 		expect(await getRaceBySlug(SLUG)).toMatchObject({ electionDate: '2022-08-09', isPrimary: true });
-		// Upcoming first, then the past generals (three windows and unfiltered), then the primary.
-		expect(calls).toHaveLength(6);
-		expect(calls[5]).toContain('isPrimary=true');
+		// Upcoming, then the unfiltered general, then the primary. No general at all
+		// means no window can hold one, so the windows are never asked.
+		expect(calls).toHaveLength(3);
+		expect(calls[2]).toContain('isPrimary=true');
 	});
 
 	test('a slug with no race at all still returns null', async () => {
 		const calls = recordingFetch(() => []);
 
 		expect(await getRaceBySlug(SLUG)).toBeNull();
-		expect(calls).toHaveLength(6);
+		expect(calls).toHaveLength(3);
+	});
+
+	/**
+	 * Most of what the crawl asks for is a slug with no race (35,744 of 37,058
+	 * /races errors in an hour, ENG-11943). Every window is the unfiltered read
+	 * narrowed by date, so an empty unfiltered read means they would all be empty:
+	 * asking them anyway spent three more of gp-api's capped machine reads per miss.
+	 */
+	test('a slug with no general never asks the recent-past windows', async () => {
+		const calls = recordingFetch(() => []);
+
+		await getRaceBySlug(SLUG);
+		const windows = calls.filter(c => c.includes('electionDateEnd='));
+		expect(windows).toEqual([]);
 	});
 
 	/** resolvePlaceRaceElectionDates asks for the general on purpose; a primary would be wrong. */
@@ -957,7 +972,7 @@ describe('getRaceBySlug prefers an upcoming race for a shared slug', () => {
 		});
 
 		test('every window ends where the upcoming read starts', async () => {
-			const calls = recordingFetch(() => []);
+			const calls = recordingFetch(url => (url.includes('electionDateStart=') ? [] : [OLD]));
 			await getRaceBySlug(SLUG);
 			const upcomingStart = /electionDateStart=(\d{4}-\d{2}-\d{2})/.exec(calls[0] ?? '')?.[1];
 			const windows = calls.filter(c => c.includes('electionDateEnd='));

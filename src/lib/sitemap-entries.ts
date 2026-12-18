@@ -125,9 +125,9 @@ const GP_API_ELECTIONS_BASE = `${GP_API_BASE.replace(/\/$/, '')}/v1/elections`;
 /** Next.js data-cache tag for the /people sitemap upstream fetches. Bust via revalidateTag. */
 export const PEOPLE_SITEMAP_CACHE_TAG = 'people-sitemap';
 
-export type CountyPlace = { slug?: string; name?: string; mtfcc?: string };
-export type CityPlace = { slug?: string; countyName?: string; name?: string; mtfcc?: string };
-export type RaceEntry = { slug?: string; positionLevel?: string };
+export type CountyPlace = { slug?: string; name?: string; mtfcc?: string; updatedAt?: string };
+export type CityPlace = { slug?: string; countyName?: string; name?: string; mtfcc?: string; updatedAt?: string };
+export type RaceEntry = { slug?: string; positionLevel?: string; updatedAt?: string };
 
 export function normalizeName(name: string): string {
 	return name.replace(/[.\s''\-]/g, '').toLowerCase();
@@ -691,8 +691,11 @@ async function fetchElectionJsonOrThrow<T>(
  * a last page may still be a full page of rows. Stopping on row count then
  * costs one extra, empty page, and never stops the walk early.
  */
-async function fetchAllStateRaces(code: string): Promise<RaceEntry[]> {
-	return fetchElectionJsonOrThrow<RaceEntry>('v1/races', { state: code, raceColumns: 'slug,positionLevel' });
+async function fetchAllStateRaces(code: string, withUpdatedAt = false): Promise<RaceEntry[]> {
+	return fetchElectionJsonOrThrow<RaceEntry>('v1/races', {
+		state: code,
+		raceColumns: withUpdatedAt ? 'slug,positionLevel,updatedAt' : 'slug,positionLevel',
+	});
 }
 
 async function fetchElectionJson<T>(
@@ -830,6 +833,59 @@ export async function fetchMainSitemapEntries(baseUrl: string): Promise<Metadata
  * lookup, and emitting correct 4-level URLs
  * (/elections/[state]/[county]/[city]/position/[positionSlug]).
  */
+/**
+ * States whose election shard carries a real lastmod instead of the request date.
+ *
+ * Illinois only, on purpose: this is a measured test (gp-seo registry
+ * wi-20261218-r01). OptimizeTrack reads the Illinois pages against the other
+ * states as an untouched control, so every other shard must keep sending exactly
+ * what it sent before. Add a state here only once the Illinois read is in.
+ */
+export const HONEST_LASTMOD_STATES: ReadonlySet<string> = new Set(['IL']);
+
+function isoDay(value: string | undefined): string | undefined {
+	if (!value) return undefined;
+	const day = value.slice(0, 10);
+	return /^\d{4}-\d{2}-\d{2}$/.test(day) ? day : undefined;
+}
+
+/**
+ * Dates each entry by the data behind it rather than by today.
+ *
+ * `dated` pairs a site path with the `updatedAt` of the row that renders it: an
+ * office page with its race rows, a county, district or city page with its place
+ * row. A page's lastmod is the newest date of its own rows and of every dated
+ * path beneath it, so a county page moves when one of its offices does and the
+ * state hub moves when anything in the state does. A page with no dated row at
+ * or under it gets no lastmod at all (`null`), never today: stamping every URL
+ * with the request date is the bug this replaces, and it teaches crawlers to
+ * ignore the field.
+ */
+export function applyHonestLastmod(
+	entries: MetadataRoute.Sitemap,
+	baseUrl: string,
+	dated: ReadonlyArray<readonly [path: string, updatedAt: string | undefined]>,
+): MetadataRoute.Sitemap {
+	const newest = new Map<string, string>();
+	const bump = (key: string, day: string) => {
+		const prev = newest.get(key);
+		if (!prev || day > prev) newest.set(key, day);
+	};
+	for (const [rawPath, updatedAt] of dated) {
+		const day = isoDay(updatedAt);
+		if (!day) continue;
+		const segments = rawPath.toLowerCase().split('/').filter(Boolean);
+		for (let i = 1; i <= segments.length; i++) bump(`/${segments.slice(0, i).join('/')}`, day);
+	}
+	const origin = baseUrl.replace(/\/$/, '');
+	return entries.map((e) => {
+		const path = (e.url.startsWith(origin) ? e.url.slice(origin.length) : e.url).toLowerCase().replace(/\/$/, '');
+		const { lastModified: _today, ...rest } = e;
+		const day = newest.get(path);
+		return day ? { ...rest, lastModified: day } : rest;
+	});
+}
+
 export async function fetchStateElectionSitemapEntries(
 	stateCode: string,
 	baseUrl: string,
@@ -837,22 +893,27 @@ export async function fetchStateElectionSitemapEntries(
 	const entries: MetadataRoute.Sitemap = [];
 	const code = stateCode.toUpperCase();
 
+	// Only the honest-lastmod states ask for updatedAt, so every other shard's
+	// upstream reads (and their cache keys) stay exactly as they were.
+	const honest = HONEST_LASTMOD_STATES.has(code);
+	const withDate = (columns: string) => (honest ? `${columns},updatedAt` : columns);
+
 	const [places, cityPlaces, townPlaces, races] = await Promise.all([
-		fetchElectionJson<{ slug?: string; mtfcc?: string; name?: string }>('v1/places', {
+		fetchElectionJson<CountyPlace>('v1/places', {
 			state: code,
-			placeColumns: 'slug,mtfcc,name',
+			placeColumns: withDate('slug,mtfcc,name'),
 		}),
 		fetchElectionJson<CityPlace>('v1/places', {
 			state: code,
 			mtfcc: CITY_MTFCC,
-			placeColumns: 'slug,countyName,name,mtfcc',
+			placeColumns: withDate('slug,countyName,name,mtfcc'),
 		}),
 		fetchElectionJson<CityPlace>('v1/places', {
 			state: code,
 			mtfcc: TOWN_MTFCC,
-			placeColumns: 'slug,countyName,name,mtfcc',
+			placeColumns: withDate('slug,countyName,name,mtfcc'),
 		}),
-		fetchAllStateRaces(code),
+		fetchAllStateRaces(code, honest),
 	]);
 
 	// Towns (TOWN_MTFCC) are a separate code from cities (CITY_MTFCC), and where the
@@ -896,7 +957,21 @@ export async function fetchStateElectionSitemapEntries(
 
 	entries.push(...buildRaceEntries(races, citySlugToCountySlug, baseUrl));
 
-	return dedupeByUrl(entries);
+	const deduped = dedupeByUrl(entries);
+	if (!honest) return deduped;
+
+	const dated: Array<readonly [string, string | undefined]> = [];
+	for (const p of places) if (p.slug) dated.push([`/elections/${p.slug}`, p.updatedAt]);
+	for (const c of cities) {
+		const countySlug = citySlugToCountySlug.get(c.slug ?? '');
+		const citySegment = c.slug?.split('/').pop();
+		if (countySlug && citySegment) dated.push([`/elections/${countySlug}/${citySegment}`, c.updatedAt]);
+	}
+	for (const r of races) {
+		const path = buildElectionPositionHrefFromRaceSlug(r, { citySlugToCountySlug, skipUnmappedCity: true });
+		if (path) dated.push([path.startsWith('/') ? path : `/${path}`, r.updatedAt]);
+	}
+	return applyHonestLastmod(deduped, baseUrl, dated);
 }
 
 type PeopleSitemapPerson = { id?: string; slug?: string | null };

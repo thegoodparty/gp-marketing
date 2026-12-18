@@ -875,6 +875,39 @@ describe('getRaceBySlug falls back to the primary when there is no general', () 
 		expect(windows).toEqual([]);
 	});
 
+	/**
+	 * A failed read is not an empty one. If the unfiltered read is shed or errors,
+	 * the windows must still be asked, or a real past race 404s (or shows its
+	 * primary) for as long as the page is cached.
+	 */
+	test('a failed unfiltered read still asks the recent-past windows', async () => {
+		const calls: string[] = [];
+		globalThis.fetch = (async (input: RequestInfo | URL) => {
+			const url = String(input);
+			calls.push(url);
+			const isUnfiltered = !url.includes('electionDateStart=') && !url.includes('isPrimary=');
+			if (isUnfiltered) return new Response('shed', { status: 503, headers: { 'retry-after': '1' } });
+			const body = url.includes('electionDateEnd=') ? [GENERAL] : [];
+			return new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } });
+		}) as typeof fetch;
+
+		expect(await getRaceBySlug(SLUG)).toMatchObject({ electionDate: '2022-11-08', isPrimary: false });
+		expect(calls.filter(c => c.includes('electionDateEnd='))).toHaveLength(3);
+		expect(calls.some(c => c.includes('isPrimary=true'))).toBe(false);
+	});
+
+	test('a failed unfiltered read with empty windows falls back to the primary', async () => {
+		globalThis.fetch = (async (input: RequestInfo | URL) => {
+			const url = String(input);
+			const isUnfiltered = !url.includes('electionDateStart=') && !url.includes('isPrimary=');
+			if (isUnfiltered) return new Response('shed', { status: 503, headers: { 'retry-after': '1' } });
+			const body = url.includes('isPrimary=true') ? [PRIMARY] : [];
+			return new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } });
+		}) as typeof fetch;
+
+		expect(await getRaceBySlug(SLUG)).toMatchObject({ isPrimary: true });
+	});
+
 	/** resolvePlaceRaceElectionDates asks for the general on purpose; a primary would be wrong. */
 	test('an explicit isPrimary filter is never second-guessed', async () => {
 		const calls = recordingFetch(() => []);

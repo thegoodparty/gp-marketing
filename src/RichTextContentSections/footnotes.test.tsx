@@ -111,6 +111,36 @@ describe('blog footnotes', () => {
 		expect(credit).toBeGreaterThan(sources);
 	});
 
+	test('a newsletter appended after the photo credit does not push Sources below the credit', async () => {
+		const withNewsletter = [...(article as unknown[]), { _type: 'newsletterSection', _key: 'newsletter-end', block: {} }] as unknown as Sections;
+		const html = await render(withNewsletter);
+		expect(html.indexOf('id="sources"')).toBeGreaterThan(-1);
+		expect(html.indexOf('id="sources"')).toBeLessThan(html.indexOf('Photo by'));
+	});
+
+	test('a closing paragraph that merely starts with "Photo" is not treated as a credit', async () => {
+		const closing = paragraph('closing', [{ text: 'Photo opportunities abound for volunteers, so stop by and get involved.' }]);
+		const html = await render([...(article as unknown[]).slice(0, 3), closing] as unknown as Sections);
+		expect(html.indexOf('id="sources"')).toBeGreaterThan(html.indexOf('Photo opportunities abound'));
+	});
+
+	test.each(['Photo by Jane on Unsplash', 'Photo by: Jane on Unsplash', 'Photo: Jane', 'Photo credit: Jane', 'Image via Unsplash', 'Photo courtesy of the city'])(
+		'"%s" counts as the photo credit',
+		async credit => {
+			const html = await render([...(article as unknown[]).slice(0, 3), paragraph('credit', [{ text: credit }])] as unknown as Sections);
+			expect(html.indexOf('id="sources"')).toBeGreaterThan(-1);
+			expect(html.indexOf(credit)).toBeGreaterThan(html.indexOf('id="sources"'));
+		},
+	);
+
+	test('without a photo credit, Sources still comes before an appended newsletter', async () => {
+		const sections = [...(article as unknown[]).slice(0, 3), { _type: 'newsletterSection', _key: 'newsletter-end', block: {} }] as unknown as Sections;
+		const { withFootnoteSources, collectFootnotes } = await import('./footnotes');
+		const keyed = sections as unknown as { _type: string; _key: string }[];
+		const order = withFootnoteSources(keyed, collectFootnotes(keyed).entries).map(section => section._type);
+		expect(order.slice(-2)).toEqual(['footnoteSources', 'newsletterSection']);
+	});
+
 	test('without a photo credit, Sources is the last thing in the body', async () => {
 		const html = await render((article as unknown[]).slice(0, 3) as unknown as Sections);
 		expect(html.trim().endsWith('</ol></article>')).toBe(true);

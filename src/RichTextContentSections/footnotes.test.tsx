@@ -89,6 +89,18 @@ describe('blog footnotes', () => {
 		expect(html).toContain('href="#fnref-1-2"');
 	});
 
+	test('the same mark key reused across paragraphs still gives every marker its own id', async () => {
+		const reused = [1, 2].map(i =>
+			paragraph(`p${i}`, [{ text: `Paragraph ${i}` }, { text: '.', marks: ['fn1'] }], [
+				{ _type: 'footnote', _key: 'fn1', number: i, citation: citation(`Source ${i}`) },
+			]),
+		) as unknown as Sections;
+		const html = await render(reused);
+		expect(html).toMatch(/<sup><a href="#fn-1" id="fnref-1"/);
+		expect(html).toMatch(/<sup><a href="#fn-2" id="fnref-2"/);
+		expect(html).toContain('href="#fnref-2"');
+	});
+
 	test('Sources comes after the FAQ section and before the photo credit', async () => {
 		const html = await render(article);
 		const faq = html.indexOf('Who leads the commissioners court?');

@@ -18,6 +18,24 @@ const footnoteDefs = (section: SectionLike) =>
 		? (section.markDefs as FootnoteMarkDef[]).filter(def => def?._type === 'footnote' && isValidNumber(def.number))
 		: [];
 
+// Mark keys are only unique within one block, and API writes can reuse `fn1` in every paragraph,
+// so footnote keys are prefixed with their block's key before ids are assigned.
+export const withUniqueFootnoteKeys = <T extends SectionLike>(sections: T[]): T[] =>
+	sections.map((section, index) => {
+		const defs = footnoteDefs(section);
+		if (defs.length === 0) return section;
+		const prefix = `${section._key ?? index}:`;
+		const footnoteKeys = new Set(defs.map(def => def._key));
+		const rename = (key: string) => (footnoteKeys.has(key) ? prefix + key : key);
+		return {
+			...section,
+			markDefs: (section.markDefs as { _key: string }[]).map(def => ({ ...def, _key: rename(def._key) })),
+			children: Array.isArray(section.children)
+				? (section.children as { marks?: string[] }[]).map(child => (child?.marks ? { ...child, marks: child.marks.map(rename) } : child))
+				: section.children,
+		};
+	});
+
 export const collectFootnotes = (sections: ReadonlyArray<SectionLike>) => {
 	const byNumber = new Map<number, FootnoteEntry>();
 	const refIdByMarkKey = new Map<string, string>();

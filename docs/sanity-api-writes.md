@@ -222,6 +222,43 @@ An article's direct answer goes in an `articleSummary` item, placed first in
 It renders server-side as a `<div>` inside the article body, so the text reaches crawlers ahead of the first H2.
 Do not use the `callout` or CTA types for this.
 
+### Footnotes and the Sources list
+
+Citations go in a `footnote` annotation on the span the note belongs to (usually the
+sentence's final word or period), in a top-level text block of
+`block_editorialContentSections`. Fields:
+
+- `number` (integer from 1, required): the number shown in the text and in the list.
+- `citation` (portable text, required): `normal` paragraphs only, `em` as the only decorator, and `inlineExternalLink` to link the statute or charter page.
+
+```json
+{
+	"_type": "block",
+	"_key": "p1",
+	"style": "normal",
+	"markDefs": [
+		{
+			"_type": "footnote",
+			"_key": "fn1",
+			"number": 1,
+			"citation": [{ "_type": "block", "_key": "c1", "style": "normal", "markDefs": [], "children": [{ "_type": "span", "_key": "cs1", "text": "Tex. Const. art. V, §§ 15, 18(b).", "marks": [] }] }]
+		}
+	],
+	"children": [
+		{ "_type": "span", "_key": "s1", "text": "The county judge also leads the commissioners court", "marks": [] },
+		{ "_type": "span", "_key": "s2", "text": ".", "marks": ["fn1"] }
+	]
+}
+```
+
+Each annotated span is followed by a superscript `<a href="#fn-N" id="fnref-N">`. The body
+then gets an H2 "Sources" (`id="sources"`) and an ordered list, one `<li id="fn-N">` per
+number in number order, with a back link to every marker. It sits at the end of the body,
+just before a trailing "Photo by ..." credit paragraph when there is one. Using the same
+number again adds a marker (`fnref-N-2`, and so on) to the same list entry; the first
+citation for a number wins. Annotations inside FAQs, callouts or other nested blocks are
+not rendered as footnotes. An article with no footnotes gets no Sources heading.
+
 ### Draft vs. published
 
 Sanity documents written with a `drafts.` id prefix are drafts. **The site only

@@ -13,6 +13,14 @@ import { CalloutSectionGroup } from '~/RichTextContentSections/CalloutSectionGro
 import { ArticleSummarySectionGroup } from '~/RichTextContentSections/ArticleSummarySectionGroup';
 import { NewsletterSectionGroup } from '~/RichTextContentSections/NewsletterSectionGroup';
 import type { NewsletterArticleSection } from '~/experiments/blogNewsletter';
+import {
+	collectFootnotes,
+	FootnoteSources,
+	footnoteMark,
+	withFootnoteSources,
+	withUniqueFootnoteKeys,
+	type FootnoteSourcesSection,
+} from '~/RichTextContentSections/footnotes';
 import { VideoSectionGroup } from '~/RichTextContentSections/VideoSectionGroup';
 import { Typography } from '~/ui/Typography';
 import { TypographyStackSpacing } from '~/types/ui';
@@ -20,7 +28,7 @@ import { TypographyStackSpacing } from '~/types/ui';
 export type ArticleSections = NonNullable<
 	NonNullable<NonNullable<NonNullable<ArticleQueryResult>['contentSections']>['block_editorialContentSections']>[number]
 >;
-type RichTextSection = ArticleSections | NewsletterArticleSection | Block_policyText[number];
+type RichTextSection = ArticleSections | NewsletterArticleSection | Block_policyText[number] | FootnoteSourcesSection;
 
 interface Props {
 	contentSections?: (ArticleSections | NewsletterArticleSection)[] | Block_policyText | null;
@@ -34,7 +42,9 @@ export function RichTextContentSections(props: Props) {
 
 	const stackSpacing = props.stackSpacing ?? TypographyStackSpacing.DEFAULT;
 	const isEditorial = stackSpacing === TypographyStackSpacing.EDITORIAL;
-	const contentSections: RichTextSection[] = props.contentSections;
+	const keyedSections = withUniqueFootnoteKeys<RichTextSection>(props.contentSections);
+	const { entries, refIdByMarkKey } = collectFootnotes(keyedSections);
+	const contentSections: RichTextSection[] = withFootnoteSources<RichTextSection>(keyedSections, entries);
 
 	return (
 		<Typography as='article' data-section='RichTextContentSection' stackSpacing={stackSpacing}>
@@ -42,6 +52,9 @@ export function RichTextContentSections(props: Props) {
 				value={contentSections}
 				components={{
 					types: {
+						footnoteSources({ value: section }) {
+							return <FootnoteSources entries={section.entries} />;
+						},
 						newsletterSection({ value: section }) {
 							return (
 								<ComponentErrorBoundary key={`newsletter-section-${section._key}`} componentName='NewsletterSectionGroup'>
@@ -120,7 +133,7 @@ export function RichTextContentSections(props: Props) {
 							);
 						},
 					},
-					marks: marks(),
+					marks: { ...marks(), footnote: footnoteMark(refIdByMarkKey) },
 					block: block({ isInline: false }),
 					list: list(),
 					listItem: listItem(),

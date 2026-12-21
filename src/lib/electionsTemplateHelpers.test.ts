@@ -306,6 +306,17 @@ describe('buildPositionTokens', () => {
 		expect(resolveTokens('Running in [location]', tokens)).toBe('Running in Brooklyn, NY');
 	});
 
+	test('a township or town [location] carries its county, since the same names repeat across a state', () => {
+		const township = { officeName: 'Township Supervisor', stateName: 'Pennsylvania', countyName: 'Lancaster County' };
+		expect(resolveTokens('[location]', buildPositionTokens({ ...township, cityName: 'Upper Leacock Township' }))).toBe(
+			'Upper Leacock Township, Lancaster County, PA',
+		);
+		expect(resolveTokens('[location]', buildPositionTokens({ ...township, stateName: 'New York', cityName: 'Town of Boylston' }))).toBe(
+			'Town of Boylston, Lancaster County, NY',
+		);
+		expect(resolveTokens('[location]', buildPositionTokens({ ...township, cityName: 'Lancaster' }))).toBe('Lancaster, PA');
+	});
+
 	test('does not supply [candidate name]', () => {
 		const tokens = buildPositionTokens(tokenCtx);
 		expect(resolveTokens('Meet [candidate name]', tokens)).toBe('Meet ');

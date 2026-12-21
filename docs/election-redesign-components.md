@@ -441,6 +441,11 @@ block" below). Things that came out of it:
   resolves through the same `heroLocation` rule (Emily, 2026-10-06), so editor copy on the
   position and candidates templates reads "Brooklyn, NY" rather than "Brooklyn, Kings, New York";
   the location pages' `[location]` (most specific place, no state) is unchanged.
+  Township and town places keep their county after all (Emily, 2026-12-21): "Township Supervisor in
+  Upper Leacock Township, Lancaster County, PA". Without it about 6,100 of the 21,000 township
+  position pages in the Oct 2026 crawl would share an H1 (Ohio alone has 42 Washington Township
+  trustee pages). `heroLocation` adds the county when the city name ends in Township or Town or
+  starts with "Town of"; cities stay "Bay City, MI".
 
 Revised from QA on the integration preview (Emily, 2026-10-06): **candidates are listed pledged first,
 then the unpledged with no major party, then Republicans and Democrats**, stable inside each group (the
@@ -832,7 +837,10 @@ people now follow the ballot that branch built. Decisions:
   drops the seat and the page place's own name, and shows what is left: "City Council", "Board of
   Supervisors", "County Commission", "Mayor". When those names disagree on one page or are missing it
   falls back to Emily's table (`OFFICE_NAME_FALLBACKS`), then a generic cleanup of "(Joint)" and
-  hyphen-joined alternatives. State and federal offices keep their normalised names on purpose
+  hyphen-joined alternatives. BallotReady prefixes township and town offices with their county
+  ("Lancaster County: Upper Leacock Township Supervisor"); `stripCountyPrefix` drops that first, so
+  the township page reads "Township Supervisor" and the county page "Upper Leacock Township
+  Supervisor" (Emily, 2026-12-21). State and federal offices keep their normalised names on purpose
   ("State Representative" stays). URLs are untouched. Shows in position headings, titles, breadcrumbs,
   the `[office name]` token, the offices list rows and the nearby offices block.
 - **A position page lists one cycle.** `/v1/candidacies?raceSlug=` returns every cycle of a slug,

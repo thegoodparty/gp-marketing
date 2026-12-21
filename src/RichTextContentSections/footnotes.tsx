@@ -68,7 +68,7 @@ export const collectFootnotes = (sections: ReadonlyArray<SectionLike>) => {
 };
 
 // Articles end with an italic "Photo by X on Unsplash" line, which stays the last thing in the body.
-const PHOTO_CREDIT = /^(cover |header |featured )?(photo|image)s?( credit)?\s*(by|courtesy of|courtesy|credit|via|:)\s/i;
+const PHOTO_CREDIT = /^(cover |header |featured )?(photo|image)s?(\s+credits?\s*:?|\s+(by|courtesy of|courtesy|via)\s*:?|\s*:)\s/i;
 
 const isPhotoCredit = (section: SectionLike | undefined) => {
 	if (!section || section._type !== 'block' || !Array.isArray(section.children)) return false;

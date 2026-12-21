@@ -124,6 +124,15 @@ describe('blog footnotes', () => {
 		expect(html.indexOf('id="sources"')).toBeGreaterThan(html.indexOf('Photo opportunities abound'));
 	});
 
+	test.each(['Photo by Jane on Unsplash', 'Photo by: Jane on Unsplash', 'Photo: Jane', 'Photo credit: Jane', 'Image via Unsplash', 'Photo courtesy of the city'])(
+		'"%s" counts as the photo credit',
+		async credit => {
+			const html = await render([...(article as unknown[]).slice(0, 3), paragraph('credit', [{ text: credit }])] as unknown as Sections);
+			expect(html.indexOf('id="sources"')).toBeGreaterThan(-1);
+			expect(html.indexOf(credit)).toBeGreaterThan(html.indexOf('id="sources"'));
+		},
+	);
+
 	test('without a photo credit, Sources is the last thing in the body', async () => {
 		const html = await render((article as unknown[]).slice(0, 3) as unknown as Sections);
 		expect(html.trim().endsWith('</ol></article>')).toBe(true);

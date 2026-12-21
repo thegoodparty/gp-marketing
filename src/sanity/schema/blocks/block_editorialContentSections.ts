@@ -78,6 +78,44 @@ export const block_editorialContentSections = {
 						type: 'inlineEmailLink',
 						name: 'inlineEmailLink',
 					},
+					{
+						name: 'footnote',
+						title: 'Footnote',
+						type: 'object',
+						icon: getIcon('Asterisk'),
+						description:
+							'Select the word or sentence end the note belongs to. The number shows after it and the citation goes in the Sources list at the bottom of the article. Reuse a number to point at the same source again.',
+						fields: [
+							{
+								name: 'number',
+								title: 'Number',
+								type: 'number',
+								validation: Rule => Rule.required().integer().min(1),
+							},
+							{
+								name: 'citation',
+								title: 'Citation',
+								type: 'array',
+								of: [
+									{
+										type: 'block',
+										styles: [{ title: 'Normal', value: 'normal' }],
+										lists: [],
+										marks: {
+											decorators: [{ title: 'Emphasis', value: 'em' }],
+											annotations: [
+												{
+													type: 'inlineExternalLink',
+													name: 'inlineExternalLink',
+												},
+											],
+										},
+									},
+								],
+								validation: Rule => Rule.required().min(1),
+							},
+						],
+					},
 				],
 			},
 		},

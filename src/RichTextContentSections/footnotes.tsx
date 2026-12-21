@@ -82,10 +82,11 @@ const isPhotoCredit = (section: SectionLike | undefined) => {
 export const withFootnoteSources = <T extends SectionLike>(sections: T[], entries: FootnoteEntry[]): (T | FootnoteSourcesSection)[] => {
 	if (entries.length === 0) return sections;
 	const sourcesSection: FootnoteSourcesSection = { _type: 'footnoteSources', _key: 'footnote-sources', entries };
-	// Voter-facing articles with no inline CTA get the newsletter block appended after the credit.
+	// Voter-facing articles with no inline CTA get the newsletter block appended after the body,
+	// so Sources goes before it, and before the photo credit when there is one.
 	let last = sections.length - 1;
 	while (last >= 0 && sections[last]?._type === 'newsletterSection') last -= 1;
-	const insertAt = isPhotoCredit(sections[last]) ? last : sections.length;
+	const insertAt = isPhotoCredit(sections[last]) ? last : last + 1;
 	return [...sections.slice(0, insertAt), sourcesSection, ...sections.slice(insertAt)];
 };
 

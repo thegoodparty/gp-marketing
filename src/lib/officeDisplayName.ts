@@ -80,8 +80,17 @@ export function officeDisplayName(race: OfficeNameSource, place?: { name?: strin
 	return OFFICE_NAME_FALLBACKS[normalized] ?? cleanNormalizedName(normalized);
 }
 
+/**
+ * BallotReady prefixes township and town offices with their county
+ * ("Lancaster County: Upper Leacock Township Supervisor"). The page names the
+ * county in its place, so the prefix only doubled it up.
+ */
+export function stripCountyPrefix(positionName: string): string {
+	return positionName.replace(/^[^:]*\bCounty:\s+/, '');
+}
+
 function fromPositionNames(positionNames: string[], placeName: string | null): string | null {
-	const bases = [...new Set(positionNames.map(stripSeat).filter(Boolean))];
+	const bases = [...new Set(positionNames.map(name => stripSeat(stripCountyPrefix(name))).filter(Boolean))];
 	if (bases.length !== 1) return null;
 	const base = bases[0] ?? '';
 	const special = SPECIAL_BALLOTREADY_NAMES[base];

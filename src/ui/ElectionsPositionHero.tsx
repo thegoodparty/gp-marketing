@@ -116,7 +116,11 @@ const DATE_FORMAT: Intl.DateTimeFormatOptions = { month: 'long', day: 'numeric',
 export function heroLocation({ cityName, countyName, stateName }: Pick<ElectionsPositionHeroProps, 'cityName' | 'countyName' | 'stateName'>): string {
 	const place = cityName ?? countyName;
 	if (!place) return stateName;
-	return `${place}, ${normalizeStateCode(stateName) ?? stateName}`;
+	const state = normalizeStateCode(stateName) ?? stateName;
+	// Township and town names repeat across a state's counties (Ohio has dozens of Washington Townships), so they carry their county.
+	const isTownship = cityName != null && (/ (Township|Town)$/.test(cityName) || cityName.startsWith('Town of '));
+	if (isTownship && countyName && countyName !== cityName) return `${cityName}, ${countyName}, ${state}`;
+	return `${place}, ${state}`;
 }
 
 function formatDay(value: string | null | undefined): string | null {

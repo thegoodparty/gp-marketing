@@ -15,6 +15,14 @@ describe('officeDisplayName', () => {
 		expect(officeDisplayName(local('County Legislature-Executive Board', ['Fairfax County Board - Braddock District', 'Fairfax County Board - Dranesville District']), { name: 'Fairfax County' })).toBe('County Board');
 	});
 
+	test('a township office loses the county BallotReady puts in front of it, then its township name', () => {
+		const township = (name: string) => local('Township Supervisor', [name], 'TOWNSHIP');
+		expect(officeDisplayName(township('Lancaster County: Upper Leacock Township Supervisor'), { name: 'Upper Leacock township' })).toBe('Township Supervisor');
+		expect(officeDisplayName(local('Township Trustee', ['Brown County: Pittsfield Town Chair'], 'TOWNSHIP'), { name: 'Pittsfield town' })).toBe('Town Chair');
+		expect(officeDisplayName(township('Lancaster County: Upper Leacock Township Supervisor'), { name: 'Lancaster County' })).toBe('Upper Leacock Township Supervisor');
+		expect(officeDisplayName(township('County: Multi-Township Assessor'), { name: 'Sangamon County' })).toBe('Multi-Township Assessor');
+	});
+
 	test('a mayor reads as Mayor, not City Mayor', () => {
 		expect(officeDisplayName(local('City Executive-Mayor', ['Livingston City Mayor'], 'CITY'), { name: 'Livingston' })).toBe('Mayor');
 	});

@@ -994,6 +994,29 @@ export type Block_editorialContentSections = Array<
 				| ({
 						_key: string;
 				  } & InlineEmailLink)
+				| {
+						number?: number;
+						citation?: Array<{
+							children?: Array<{
+								marks?: Array<string>;
+								text?: string;
+								_type: 'span';
+								_key: string;
+							}>;
+							style?: 'normal';
+							listItem?: never;
+							markDefs?: Array<
+								{
+									_key: string;
+								} & InlineExternalLink
+							>;
+							level?: number;
+							_type: 'block';
+							_key: string;
+						}>;
+						_type: 'footnote';
+						_key: string;
+				  }
 			>;
 			level?: number;
 			_type: 'block';
@@ -329648,6 +329671,29 @@ export type ArticleQueryResult = {
 					style?: 'blockquote' | 'h1' | 'h2' | 'h3' | 'h4' | 'h5' | 'h6' | 'normal';
 					listItem?: 'bullet' | 'checked' | 'number';
 					markDefs: Array<
+						| {
+								number?: number;
+								citation?: Array<{
+									children?: Array<{
+										marks?: Array<string>;
+										text?: string;
+										_type: 'span';
+										_key: string;
+									}>;
+									style?: 'normal';
+									listItem?: never;
+									markDefs?: Array<
+										{
+											_key: string;
+										} & InlineExternalLink
+									>;
+									level?: number;
+									_type: 'block';
+									_key: string;
+								}>;
+								_type: 'footnote';
+								_key: string;
+						  }
 						| {
 								_key: string;
 								_type: 'inlineEmailLink';

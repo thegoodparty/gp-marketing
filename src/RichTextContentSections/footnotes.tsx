@@ -68,7 +68,7 @@ export const collectFootnotes = (sections: ReadonlyArray<SectionLike>) => {
 };
 
 // Articles end with an italic "Photo by X on Unsplash" line, which stays the last thing in the body.
-const PHOTO_CREDIT = /^(cover |header |featured )?(photo|image)s?\b.*\b(by|courtesy|credit|via)\b/i;
+const PHOTO_CREDIT = /^(cover |header |featured )?(photo|image)s?(\s+credits?\s*:?|\s+(by|courtesy of|courtesy|via)\s*:?|\s*:)\s/i;
 
 const isPhotoCredit = (section: SectionLike | undefined) => {
 	if (!section || section._type !== 'block' || !Array.isArray(section.children)) return false;
@@ -76,13 +76,16 @@ const isPhotoCredit = (section: SectionLike | undefined) => {
 		.map(child => child?.text ?? '')
 		.join('')
 		.trim();
-	return PHOTO_CREDIT.test(text);
+	return text.length <= 200 && PHOTO_CREDIT.test(`${text} `);
 };
 
 export const withFootnoteSources = <T extends SectionLike>(sections: T[], entries: FootnoteEntry[]): (T | FootnoteSourcesSection)[] => {
 	if (entries.length === 0) return sections;
 	const sourcesSection: FootnoteSourcesSection = { _type: 'footnoteSources', _key: 'footnote-sources', entries };
-	const insertAt = isPhotoCredit(sections[sections.length - 1]) ? sections.length - 1 : sections.length;
+	// Voter-facing articles with no inline CTA get the newsletter block appended after the credit.
+	let last = sections.length - 1;
+	while (last >= 0 && sections[last]?._type === 'newsletterSection') last -= 1;
+	const insertAt = isPhotoCredit(sections[last]) ? last : sections.length;
 	return [...sections.slice(0, insertAt), sourcesSection, ...sections.slice(insertAt)];
 };
 

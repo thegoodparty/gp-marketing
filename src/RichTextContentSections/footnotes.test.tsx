@@ -133,6 +133,14 @@ describe('blog footnotes', () => {
 		},
 	);
 
+	test('without a photo credit, Sources still comes before an appended newsletter', async () => {
+		const sections = [...(article as unknown[]).slice(0, 3), { _type: 'newsletterSection', _key: 'newsletter-end', block: {} }] as unknown as Sections;
+		const { withFootnoteSources, collectFootnotes } = await import('./footnotes');
+		const keyed = sections as unknown as { _type: string; _key: string }[];
+		const order = withFootnoteSources(keyed, collectFootnotes(keyed).entries).map(section => section._type);
+		expect(order.slice(-2)).toEqual(['footnoteSources', 'newsletterSection']);
+	});
+
 	test('without a photo credit, Sources is the last thing in the body', async () => {
 		const html = await render((article as unknown[]).slice(0, 3) as unknown as Sections);
 		expect(html.trim().endsWith('</ol></article>')).toBe(true);
